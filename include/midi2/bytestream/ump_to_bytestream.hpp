@@ -92,7 +92,7 @@ public:
   /// \brief Constructs a translator by moving the state of \p other.
   /// \param other  The translator whose state is to be moved.
   constexpr to_bytestream(to_bytestream&& other) noexcept
-      : context_{std::move(other.context_)}, dispatcher_{std::move(other.dispatcher_)} {
+      : context_{std::move(other.context_)}, dispatcher_{other.dispatcher_} {
     this->attach_context();
   }
   /// \brief Destroys the translator.

@@ -54,7 +54,7 @@ public:
   constexpr ump_to_midi2(ump_to_midi2 const& other) : context_{other.context_}, p_{other.p_} { this->attach_context(); }
   /// \brief Constructs a translator by moving the state of \p other.
   /// \param other  The translator whose state is to be moved.
-  constexpr ump_to_midi2(ump_to_midi2&& other) noexcept : context_{std::move(other.context_)}, p_{std::move(other.p_)} {
+  constexpr ump_to_midi2(ump_to_midi2&& other) noexcept : context_{std::move(other.context_)}, p_{other.p_} {
     this->attach_context();
   }
   /// \brief Destroys the translator.
