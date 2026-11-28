@@ -30,7 +30,10 @@ add_executable (m2unittests
   test_usbm1_to_bytestream.cpp
   test_utils.cpp
 )
-target_compile_definitions(m2unittests PRIVATE MIDI2_FUZZTEST=$<BOOL:${MIDI2_FUZZTEST}>)
+target_compile_definitions(m2unittests PRIVATE
+  MIDI2_FUZZTEST=$<BOOL:${MIDI2_FUZZTEST}>
+  MIDI2_TEST_EXPECT_TEXT_COMMON_STRING=$<BOOL:${MIDI2_TEXT_COMMON_STRING}>
+)
 target_link_libraries(m2unittests PRIVATE midi2)
 setup_target(m2unittests PEDANTIC $<NOT:$<BOOL:${MIDI2_FUZZTEST}>>)
 
