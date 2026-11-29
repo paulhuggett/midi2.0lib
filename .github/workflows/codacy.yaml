@@ -7,12 +7,7 @@ on:
       - "**/codacy.yaml"
       - "**.clang-tidy"
   pull_request:
-    paths:
-      - "**.[ch]pp"
-      - "**/codacy.yaml"
-      - "**.clang-tidy"
-  workflow_dispatch:
-
+    types: [opened, synchronize, reopened]
 permissions:
   contents: read
 
@@ -47,7 +42,7 @@ jobs:
           sudo apt-get install -y cmake ninja-build
 
       - name: Install Dependencies (LLVM)
-        uses: paulhuggett/install-llvm@1bbdc8d8929c3848ffcf6db968ab0aaabeb6f02d # v1.0.1
+        uses: paulhuggett/install-llvm@bc2db147d7c6c67ac4c4b0a62537d1ab94f35498
         with:
           version: ${{ env.CLANG_VERSION }}
           all: true
@@ -71,12 +66,16 @@ jobs:
                 -D "CMAKE_CXX_COMPILER=clang++-${CLANG_VERSION}" \
                 -D MIDI2_DEMO=yes
 
-      # The coremidi_device demo uses CoreMIDI and is built only on macOS. It is not in compile_commands.json here, so
-      # clang-tidy would analyze it without the SDK headers and report spurious warnings.
+      # The coremidi_device demo uses CoreMIDI and is built only on macOS.
       - name: Run clang-tidy
         run: |
-          find . -name \*.cpp -not \( -path "./${BUILD_DIR}/*" -or -path "./googletest/*" -or -path "./icubaby/*" -or -path "./benchmark/*" -or -path "./demo/coremidi_device/*" \) -print0 | \
-          xargs -0 -I % "clang-tidy-${CLANG_VERSION}" "-p=${BUILD_DIR}/compile_commands.json" -header-filter=.* % | \
+          find . -name \*.cpp \
+	         -not \( -path "./${BUILD_DIR}/*" \
+			 -or -path "./benchmark/*"             \
+			 -or -path "./demo/coremidi_device/*"  \
+		      \) -print0 | \
+          xargs -0 \
+	        -I % "clang-tidy-${CLANG_VERSION}" "-p=${BUILD_DIR}/compile_commands.json" -header-filter=.* % | \
           tee -a "${CLANG_TIDY_OUT}"
 
       # Convert the clang-tidy output to a format that the Codacy API accepts
