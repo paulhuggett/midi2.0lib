@@ -223,8 +223,8 @@ TYPED_TEST(Fifo, ClearDestroysEachElementOnce) {
     }
     counted::reset();
     fifo.clear();
-    EXPECT_THAT(counted::destroyed(), testing::UnorderedElementsAreArray(expected))
-        << "Each element must be destroyed exactly once";
+    // Each element must be destroyed exactly once.
+    EXPECT_THAT(counted::destroyed(), testing::UnorderedElementsAreArray(expected));
     EXPECT_EQ(counted::live(), 0);
     EXPECT_TRUE(fifo.empty());
     EXPECT_FALSE(fifo.full());
@@ -251,8 +251,8 @@ TYPED_TEST(Fifo, DestructorDestroysEachElementOnce) {
     EXPECT_EQ(counted::live(), 2);
     counted::reset();
   }
-  EXPECT_THAT(counted::destroyed(), testing::UnorderedElementsAre(1, 2))
-      << "Each element must be destroyed exactly once";
+  // Each element must be destroyed exactly once.
+  EXPECT_THAT(counted::destroyed(), testing::UnorderedElementsAre(1, 2));
   EXPECT_EQ(counted::live(), 0);
 }
 
