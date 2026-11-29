@@ -26,6 +26,7 @@
 #include "midi2/ump/ump_dispatcher.hpp"
 #include "midi2/ump/ump_dispatcher_backend.hpp"
 #include "midi2/ump/ump_types.hpp"
+#include "midi2/ump/ump_utils.hpp"
 
 namespace midi2::ump {
 
@@ -34,8 +35,8 @@ namespace midi2::ump {
 /// MIDI 2.0 Channel Voice messages are translated to their MIDI 1.0 Channel Voice equivalents (following the
 /// "Translation" appendix of M2-104 UMP); System and 7-bit System Exclusive messages are passed through unchanged; all
 /// other messages are discarded.
-/// It maintains a context that includes a cache for per-note controllers and a FIFO
-/// for output messages.
+/// It maintains a context that includes a cache of the RPN/NRPN parameter numbers most recently sent for each group
+/// and channel, and a FIFO for output messages.
 class to_midi1 {
 public:
   /// \brief The type of an input UMP message.
@@ -71,7 +72,7 @@ public:
 
   /// \brief Restores the translator to its original state.
   ///
-  /// Any in-flight messages and cached per-note controller numbers are lost.
+  /// Any in-flight messages and cached parameter numbers are lost.
   void reset() {
     context_.reset();
     dispatcher_.reset();
@@ -91,15 +92,17 @@ private:
       });
     }
 
-    /// \brief Represents a key for the per-note controller cache.
+    /// \brief Represents a key for the parameter number cache.
+    ///
+    /// A MIDI 1.0 receiver has a single current parameter number for each channel, which is selected by either an RPN
+    /// (Control Change 101 and 100) or an NRPN (Control Change 99 and 98). The key therefore doesn't distinguish
+    /// between RPN and NRPN: that is part of the cached value.
     struct pn_cache_key {
       /// \brief Constructs a key.
       /// \param group  The group number
       /// \param channel  The channel number
-      /// \param is_rpn  True if the controller is RPN (Registered Parameter Number), false if it represents an NRPN
-      ///   (Non-Registered Parameter Number).
-      constexpr pn_cache_key(std::uint8_t const group, std::uint8_t const channel, bool const is_rpn) noexcept
-          : v_{static_cast<std::uint16_t>(group | (channel << 4) | (static_cast<std::uint16_t>(is_rpn) << 8))} {
+      constexpr pn_cache_key(std::uint8_t const group, std::uint8_t const channel) noexcept
+          : v_{static_cast<std::uint16_t>(group | (channel << 4))} {
         assert(group < 0x10 && channel < 0x10);
       }
       /// \brief Compares two keys for equality.
@@ -115,22 +118,55 @@ private:
       /// \brief Returns the channel number.
       /// \returns The channel number.
       [[nodiscard]] constexpr std::uint8_t channel() const noexcept { return (v_ >> 4) & 0x000F; }
-      /// \brief Returns true if the key is for an RPN controller and false if it is for an NRPN controller.
-      /// \returns True for RPN, false for NRPN.
-      [[nodiscard]] constexpr bool is_rpn() const noexcept { return (v_ >> 8) & 0x0001; }
 
     private:
       std::uint16_t v_ = 0;
+    };
+
+    /// \brief Represents a value in the parameter number cache: the parameter number most recently sent for a group
+    /// and channel.
+    struct pn_cache_value {
+      /// True if the parameter number was sent as an RPN (Registered Parameter Number), false if it was sent as an NRPN
+      /// (Non-Registered Parameter Number).
+      bool is_rpn = false;
+      /// The parameter number MSB (the MIDI 2.0 bank).
+      std::uint8_t msb = 0;
+      /// The parameter number LSB (the MIDI 2.0 index).
+      std::uint8_t lsb = 0;
+      /// \brief Compares two values for equality.
+      /// \returns True if the two values are equal; false otherwise.
+      constexpr friend bool operator==(pn_cache_value const&, pn_cache_value const&) noexcept = default;
     };
 
     void reset() {
       pn_cache.clear();
       output.clear();
     }
-    // value is 14 bit MIDI 1 controller number (bank/index).
-    using pn_cache_value = std::pair<std::uint8_t, std::uint8_t>;
     using pn_cache_type = adt::plru_cache<std::uint16_t, pn_cache_value, 4, 8>;
     pn_cache_type pn_cache;
+
+    /// \brief Returns true if a MIDI 1.0 Control Change message with the given controller number changes the parameter
+    /// number selected on a receiver.
+    ///
+    /// These are the RPN and NRPN parameter number controllers (Control Change 101, 100, 99, and 98) and Reset All
+    /// Controllers (Control Change 121), which sets the RPN and NRPN to the null value (RP-015).
+    /// \param controller  The controller number.
+    /// \returns True if the controller changes the selected parameter number.
+    [[nodiscard]] static constexpr bool changes_pn(std::uint8_t const controller) noexcept {
+      using enum control;
+      switch (static_cast<control>(controller)) {
+      case rpn_msb:
+      case rpn_lsb:
+      case nrpn_msb:
+      case nrpn_lsb:
+      case reset_all_controllers: return true;
+      default: return false;
+      }
+    }
+    /// \brief Forgets the parameter number most recently sent on a group and channel, so that the next Registered or
+    /// Assignable Controller message for that group and channel sends it again.
+    /// \param key  The group and channel.
+    void forget_pn(pn_cache_key const& key) noexcept { pn_cache.erase(static_cast<std::uint16_t>(key)); }
     adt::fifo<std::uint32_t, 4> output;
   };
   friend struct std::hash<midi2::ump::to_midi1::context_type::pn_cache_key>;
@@ -192,9 +228,14 @@ private:
         ctxt->push(in);
       }
       /// \brief Passes a Reset message through unchanged.
+      ///
+      /// A receiver which is reset no longer has the parameter numbers that were sent to it, so they are forgotten.
       /// \param ctxt The context for the conversion process.
       /// \param in The input for the Reset message
-      static constexpr void reset(context_type* const ctxt, ump::system::reset const& in) { ctxt->push(in); }
+      static void reset(context_type* const ctxt, ump::system::reset const& in) {
+        ctxt->pn_cache.clear();
+        ctxt->push(in);
+      }
     };
     /// \brief Handles m1cvm messages by passing them straight through without change.
     struct m1cvm {
@@ -213,9 +254,15 @@ private:
         ctxt->push(in);
       }
       /// \brief Passes a MIDI 1.0 Control Change message through unchanged.
+      ///
+      /// If the message changes the parameter number selected on the receiver (see context_type::changes_pn()), the
+      /// parameter number most recently sent on its group and channel is forgotten.
       /// \param ctxt The context for the conversion process.
       /// \param in A structure with the details of a control-change event.
-      static constexpr void control_change(context_type* const ctxt, ump::m1cvm::control_change const& in) {
+      static void control_change(context_type* const ctxt, ump::m1cvm::control_change const& in) {
+        if (context_type::changes_pn(in.controller())) {
+          ctxt->forget_pn(context_type::pn_cache_key{in.group(), in.channel()});
+        }
         ctxt->push(in);
       }
       /// \brief Passes a MIDI 1.0 Program Change message through unchanged.
@@ -324,6 +371,9 @@ private:
       }
 
       /// \brief Translates a MIDI 2.0 control change message to a MIDI 1.0 control change message.
+      ///
+      /// If the message changes the parameter number selected on the receiver (see context_type::changes_pn()), the
+      /// parameter number most recently sent on its group and channel is forgotten.
       /// \param ctxt The context for the conversion process.
       /// \param in The input MIDI 2.0 control change message.
       static void control_change(context_type* ctxt, ump::m2cvm::control_change const& in);
@@ -339,16 +389,25 @@ private:
       }
 
     private:
-      /// \brief Handles per-note controller messages.
+      /// \brief Translates a Registered Controller or Assignable Controller message to an RPN or NRPN sequence.
+      ///
+      /// The parameter number (Control Change 101 and 100 for an RPN, or 99 and 98 for an NRPN) is sent only if it
+      /// differs from the one most recently sent for the same group and channel. Data Entry MSB and LSB (Control Change
+      /// 6 and 38) are always sent.
+      ///
       /// \param ctxt The context for the conversion process.
-      /// \param key The key for the per-note controller cache.
-      /// \param controller_number The controller number.
+      /// \param key The group and channel of the message.
+      /// \param pn The parameter number and whether it is an RPN or NRPN.
       /// \param value The value of the controller.
       static void pn_message(context_type* ctxt, context_type::pn_cache_key const& key,
-                             std::pair<std::uint8_t, std::uint8_t> const& controller_number, std::uint32_t value);
+                             context_type::pn_cache_value const& pn, std::uint32_t value);
 
+      /// \brief Sends the Control Change messages which select a parameter number.
+      /// \param ctxt The context for the conversion process.
+      /// \param key The group and channel of the message.
+      /// \param pn The parameter number and whether it is an RPN or NRPN.
       static void send_controller_number(context_type* ctxt, context_type::pn_cache_key const& key,
-                                         context_type::pn_cache_value const& controller_number);
+                                         context_type::pn_cache_value const& pn);
     };
     context_type* context = nullptr;
     [[no_unique_address]] dispatcher_backend::utility_null<decltype(context)> utility{};

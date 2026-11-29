@@ -97,9 +97,17 @@ Translation:
 * A Registered Controller or Assignable Controller becomes the Control Change messages of
   an RPN or NRPN sequence: parameter number MSB and LSB (Control Change 101 and 100, or 99
   and 98), then Data Entry MSB and LSB (Control Change 6 and 38). The translator
-  remembers the parameter number that it most recently sent for each group, channel, and
-  kind (RPN or NRPN), and doesn't send it again if it hasn't changed. It remembers at most
-  32 of these combinations, in a pseudo-LRU cache.
+  remembers the parameter number that it most recently sent for each group and channel,
+  and whether it was an RPN or an NRPN. It doesn't send the parameter number again if
+  neither has changed. A MIDI 1.0 receiver has one current parameter number for each
+  channel, so a change from RPN to NRPN, or from NRPN to RPN, always sends it. The
+  translator remembers at most 32 group and channel combinations, in a pseudo-LRU cache.
+
+  Some messages that are passed on change the parameter number that the receiver has
+  selected. After a MIDI 1.0 or MIDI 2.0 Control Change 101, 100, 99, 98, or 121 (Reset
+  All Controllers, which sets the parameter number to null), the translator forgets the
+  parameter number for that group and channel. After a System Reset, it forgets them
+  all. The next Registered or Assignable Controller then sends its parameter number.
 * The MIDI 2.0 messages that have no MIDI 1.0 equivalent are discarded: the per-note
   controllers, the relative controllers, Per-Note Management, and Per-Note Pitch Bend.
 * System, MIDI 1.0 Channel Voice, and SysEx7 messages are passed through unchanged.
