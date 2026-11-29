@@ -15,6 +15,7 @@
 // Standard Library
 #include <array>
 #include <ranges>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -99,14 +100,35 @@ TEST(UMPToMidi2, NoteOnImplicitNoteOff) {
     expected.push_back(std::uint32_t{get<1>(expected_non)});
   }
   {
+    // M2-104 section D.3.1: a MIDI 1.0 Note On with velocity 0 becomes a MIDI 2.0 Note Off with velocity 0x8000.
     constexpr auto expected_noff =
-        midi2::ump::m2cvm::note_on{}.group(group).channel(channel).note(note_number).velocity(0);
+        midi2::ump::m2cvm::note_off{}.group(group).channel(channel).note(note_number).velocity(0x8000);
     expected.push_back(std::uint32_t{get<0>(expected_noff)});
     expected.push_back(std::uint32_t{get<1>(expected_noff)});
   }
 
   auto const actual = convert(input);
   EXPECT_THAT(actual, ElementsAreArray(expected));
+}
+
+// A MIDI 1.0 Note On with velocity 0 on its own (with no preceding Note On) is also translated to a Note Off.
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, NoteOnZeroVelocityIsNoteOff) {
+  constexpr auto note = 64U;
+  constexpr auto in = midi2::ump::m1cvm::note_on{}.group(2).channel(7).note(note).velocity(0);
+  constexpr auto expected =
+      midi2::ump::m2cvm::note_off{}.group(2).channel(7).note(note).attribute_type(0).velocity(0x8000).attribute(0);
+  std::array const input{std::uint32_t{get<0>(in)}};
+  EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{get<0>(expected)}, std::uint32_t{get<1>(expected)}));
+}
+// The lowest non-zero MIDI 1.0 velocity remains a Note On.
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, NoteOnVelocityOne) {
+  constexpr auto note = 64U;
+  constexpr auto in = midi2::ump::m1cvm::note_on{}.group(0).channel(0).note(note).velocity(1);
+  constexpr auto expected = midi2::ump::m2cvm::note_on{}.group(0).channel(0).note(note).velocity(0x0200);
+  std::array const input{std::uint32_t{get<0>(in)}};
+  EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{get<0>(expected)}, std::uint32_t{get<1>(expected)}));
 }
 
 // NOLINTNEXTLINE
@@ -622,6 +644,56 @@ FUZZ_TEST(UMPToMidi2Fuzz, NeverCrashes);
 #endif
 TEST(UMPToMidi2Fuzz, Empty) {
   NeverCrashes(0, {});
+}
+
+/// Pops all of the words that are waiting in a translator's output.
+std::vector<std::uint32_t> drain(midi2::ump::ump_to_midi2& t) {
+  std::vector<std::uint32_t> output;
+  while (!t.empty()) {
+    output.push_back(t.pop());
+  }
+  return output;
+}
+
+static_assert(std::is_copy_constructible_v<midi2::ump::ump_to_midi2>);
+static_assert(std::is_nothrow_move_constructible_v<midi2::ump::ump_to_midi2>);
+static_assert(!std::is_copy_assignable_v<midi2::ump::ump_to_midi2>);
+static_assert(!std::is_move_assignable_v<midi2::ump::ump_to_midi2>);
+
+// A copy of a translator has its own output and state. Messages pushed to the copy must not appear in the output of the
+// original (or vice versa).
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, CopyConstructHasIndependentOutput) {
+  auto const [tune_request] = midi2::ump::system::tune_request{};
+  auto const [sysex0, sysex1] = midi2::ump::data64::sysex7_in_1{}.number_of_bytes(1).data0(0x7D);
+
+  midi2::ump::ump_to_midi2 original{0};
+  original.push(std::uint32_t{tune_request});
+  original.push(std::uint32_t{sysex0});  // The first half of a two-word message.
+
+  midi2::ump::ump_to_midi2 copy{original};  // NOLINT(performance-unnecessary-copy-initialization)
+  EXPECT_THAT(drain(copy), ElementsAre(std::uint32_t{tune_request}));
+  EXPECT_THAT(drain(original), ElementsAre(std::uint32_t{tune_request}));
+
+  // Completing the message in the copy must not produce output from the original.
+  copy.push(std::uint32_t{sysex1});
+  EXPECT_TRUE(original.empty());
+  EXPECT_THAT(drain(copy), ElementsAre(std::uint32_t{sysex0}, std::uint32_t{sysex1}));
+
+  // The original still holds its own half of the message.
+  original.push(std::uint32_t{sysex1});
+  EXPECT_TRUE(copy.empty());
+  EXPECT_THAT(drain(original), ElementsAre(std::uint32_t{sysex0}, std::uint32_t{sysex1}));
+}
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, MoveConstruct) {
+  auto const [tune_request] = midi2::ump::system::tune_request{};
+  midi2::ump::ump_to_midi2 original{0};
+  original.push(std::uint32_t{tune_request});
+  midi2::ump::ump_to_midi2 moved{std::move(original)};
+  EXPECT_THAT(drain(moved), ElementsAre(std::uint32_t{tune_request}));
+  moved.push(std::uint32_t{tune_request});
+  EXPECT_THAT(drain(moved), ElementsAre(std::uint32_t{tune_request}));
 }
 
 }  // end anonymous namespace

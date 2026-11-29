@@ -542,13 +542,21 @@ void ump_dispatcher<Config>::flex_data_message() {
 /// Handlers are installed using the on_...() member functions of the configuration's members. For example:
 /// `dispatcher.config().m1cvm.on_note_on(...)`.
 ///
-/// \tparam Context  The type of the context object.
-/// \param context  The context object which is stored by the dispatcher's configuration and passed by reference to each
-///   of the handlers.
+/// The dispatcher's configuration holds its own context object of type std::remove_cvref_t<Context>. It is moved from
+/// \p context if that is an rvalue, or copied if it is an lvalue. To share an object with the handlers, pass a pointer
+/// to it or a std::reference_wrapper<> (from std::ref()). A context that can be neither copied nor moved can be
+/// constructed in place by the ump_dispatcher constructor which takes std::in_place.
+///
+/// \tparam Context  The type of the context argument.
+/// \param context  The value of the context object which is stored by the dispatcher's configuration and passed by
+///   reference to each of the handlers.
 /// \returns The new dispatcher.
 template <typename Context>
-ump_dispatcher<function_config<Context>> make_ump_function_dispatcher(Context&& context = Context{}) {
-  return ump_dispatcher{function_config{std::forward<Context>(context)}};
+  requires std::constructible_from<std::remove_cvref_t<Context>, Context>
+ump_dispatcher<function_config<std::remove_cvref_t<Context>>> make_ump_function_dispatcher(
+    Context&& context = Context{}) {
+  using config = function_config<std::remove_cvref_t<Context>>;
+  return ump_dispatcher<config>{config{std::forward<Context>(context)}};
 }
 
 }  // end namespace midi2::ump

@@ -8,8 +8,11 @@
 //
 //===------------------------------------------------------------------------------------===//
 
-// Force the UMP text-common message to include the str() method.
+// Force the UMP text-common message to include the str() method. (The MIDI2_TEXT_COMMON_STRING CMake option may
+// already have defined it.)
+#ifndef MIDI2_TEXT_COMMON_STRING
 #define MIDI2_TEXT_COMMON_STRING (1)
+#endif
 
 #include "midi2/ump/ump_types.hpp"
 
