@@ -1047,6 +1047,58 @@ TEST(UMPDispatcherContext, ChangesArePreserved) {
   EXPECT_EQ(dispatcher.config().context, 2);
 }
 
+// make_ump_function_dispatcher() copies a context which is an lvalue. The dispatcher's copy is independent of the
+// original.
+// NOLINTNEXTLINE
+TEST(UMPDispatcherContext, MakeFunctionDispatcherCopiesLvalue) {
+  struct counter {
+    int calls = 0;
+  };
+  counter original{.calls = 3};
+  auto dispatcher = midi2::ump::make_ump_function_dispatcher(original);
+  static_assert(std::is_same_v<decltype(dispatcher), midi2::ump::ump_dispatcher<midi2::ump::function_config<counter>>>);
+  dispatcher.config().utility.on_noop([](counter& c) { ++c.calls; });
+  midi2::ump::apply(midi2::ump::utility::noop{}, [&dispatcher](std::uint32_t const v) {
+    dispatcher.dispatch(v);
+    return false;
+  });
+  EXPECT_EQ(dispatcher.config().context.calls, 4);
+  EXPECT_EQ(original.calls, 3);
+}
+// NOLINTNEXTLINE
+TEST(UMPDispatcherContext, MakeFunctionDispatcherCopiesConstLvalue) {
+  std::string const name{"name"};
+  auto dispatcher = midi2::ump::make_ump_function_dispatcher(name);
+  static_assert(
+      std::is_same_v<decltype(dispatcher), midi2::ump::ump_dispatcher<midi2::ump::function_config<std::string>>>);
+  EXPECT_EQ(dispatcher.config().context, "name");
+}
+// An lvalue context which is a pointer or a std::reference_wrapper<> lets the handlers share an object.
+// NOLINTNEXTLINE
+TEST(UMPDispatcherContext, MakeFunctionDispatcherPointerLvalue) {
+  int calls = 0;
+  int* const ptr = &calls;
+  auto dispatcher = midi2::ump::make_ump_function_dispatcher(ptr);
+  static_assert(std::is_same_v<decltype(dispatcher), midi2::ump::ump_dispatcher<midi2::ump::function_config<int*>>>);
+  dispatcher.config().utility.on_noop([](int* const& c) { ++*c; });
+  midi2::ump::apply(midi2::ump::utility::noop{}, [&dispatcher](std::uint32_t const v) {
+    dispatcher.dispatch(v);
+    return false;
+  });
+  EXPECT_EQ(calls, 1);
+}
+// NOLINTNEXTLINE
+TEST(UMPDispatcherContext, MakeFunctionDispatcherDefaultContext) {
+  auto dispatcher = midi2::ump::make_ump_function_dispatcher<std::string>();
+  EXPECT_TRUE(dispatcher.config().context.empty());
+}
+// A context which cannot be copied cannot be passed as an lvalue.
+template <typename T>
+concept can_make_function_dispatcher = requires(T& t) { midi2::ump::make_ump_function_dispatcher(t); };
+static_assert(can_make_function_dispatcher<int>);
+static_assert(can_make_function_dispatcher<std::string const>);
+static_assert(!can_make_function_dispatcher<std::unique_ptr<int>>);
+
 // A context type with a constructor that takes several arguments. It can be neither copied nor moved, so must be
 // constructed in place.
 class in_place_context : public pinned_context {
