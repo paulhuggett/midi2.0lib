@@ -594,8 +594,10 @@ void ci_dispatcher<Config>::profile_inquiry_reply() {
   auto const* const pt1 = reinterpret_cast<pt1_type const*>(buffer_.data());
   auto const num_enabled = details::from_le7(pt1->num_enabled).get();
   auto const num_enabled_size = num_enabled * sizeof(pt1->ids[0]);
-  if (num_enabled > 0 && pos_ == offsetof(pt1_type, ids)) {
-    // Wait for the variable length data following the first part and the fixed size portion of part 2.
+  if (pos_ == offsetof(pt1_type, ids)) {
+    // Wait for the variable length "enabled" array (which may be empty) and the fixed size portion of part 2. The
+    // number of disabled profiles follows the "enabled" array, so we must wait for it even if there are no enabled
+    // profiles.
     count_ = num_enabled_size + offsetof(pt2_type, ids);
     return;
   }

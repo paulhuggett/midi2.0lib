@@ -542,6 +542,63 @@ TEST_F(CIDispatcher, ProfileInquiryReply) {
   this->dispatch_ci(group, hdr, inquiry_reply{enabled, disabled});
 }
 // NOLINTNEXTLINE
+TEST_F(CIDispatcher, ProfileInquiryReplyNoEnabled) {
+  using midi2::ci::profile_configuration::profile;
+  constexpr auto group = 0x01_u8;
+  constexpr auto receiver_muid = midi2::ci::muid{0x012345EFU};
+
+  constexpr auto disabled = std::array{
+      profile{0x71_b7, 0x61_b7, 0x51_b7, 0x41_b7, 0x31_b7},
+      profile{0x12_b7, 0x23_b7, 0x34_b7, 0x45_b7, 0x56_b7},
+  };
+
+  constexpr header hdr{.device_id = 0x0F_b7, .version = 2_b7, .remote_muid = sender_muid_, .local_muid = receiver_muid};
+  EXPECT_CALL(config_.system, check_muid(config_.context, group, receiver_muid)).WillRepeatedly(Return(true));
+  using midi2::ci::profile_configuration::inquiry_reply;
+  EXPECT_CALL(config_.profile,
+              inquiry_reply(config_.context, hdr,
+                            AllOf(Field("enabled", &inquiry_reply::enabled, IsEmpty()),
+                                  Field("disabled", &inquiry_reply::disabled, ElementsAreArray(disabled)))))
+      .Times(1);
+
+  this->dispatch_ci(group, hdr, inquiry_reply{.enabled = {}, .disabled = disabled});
+}
+// NOLINTNEXTLINE
+TEST_F(CIDispatcher, ProfileInquiryReplyNoDisabled) {
+  using midi2::ci::profile_configuration::profile;
+  constexpr auto group = 0x01_u8;
+  constexpr auto receiver_muid = midi2::ci::muid{0x012345EFU};
+
+  constexpr auto enabled = std::array<profile, 1>{
+      profile{0x12_b7, 0x23_b7, 0x34_b7, 0x45_b7, 0x56_b7},
+  };
+
+  constexpr header hdr{.device_id = 0x0F_b7, .version = 2_b7, .remote_muid = sender_muid_, .local_muid = receiver_muid};
+  EXPECT_CALL(config_.system, check_muid(config_.context, group, receiver_muid)).WillRepeatedly(Return(true));
+  using midi2::ci::profile_configuration::inquiry_reply;
+  EXPECT_CALL(config_.profile, inquiry_reply(config_.context, hdr,
+                                             AllOf(Field("enabled", &inquiry_reply::enabled, ElementsAreArray(enabled)),
+                                                   Field("disabled", &inquiry_reply::disabled, IsEmpty()))))
+      .Times(1);
+
+  this->dispatch_ci(group, hdr, inquiry_reply{.enabled = enabled, .disabled = {}});
+}
+// NOLINTNEXTLINE
+TEST_F(CIDispatcher, ProfileInquiryReplyEmpty) {
+  constexpr auto group = 0x01_u8;
+  constexpr auto receiver_muid = midi2::ci::muid{0x012345EFU};
+
+  constexpr header hdr{.device_id = 0x0F_b7, .version = 2_b7, .remote_muid = sender_muid_, .local_muid = receiver_muid};
+  EXPECT_CALL(config_.system, check_muid(config_.context, group, receiver_muid)).WillRepeatedly(Return(true));
+  using midi2::ci::profile_configuration::inquiry_reply;
+  EXPECT_CALL(config_.profile, inquiry_reply(config_.context, hdr,
+                                             AllOf(Field("enabled", &inquiry_reply::enabled, IsEmpty()),
+                                                   Field("disabled", &inquiry_reply::disabled, IsEmpty()))))
+      .Times(1);
+
+  this->dispatch_ci(group, hdr, inquiry_reply{});
+}
+// NOLINTNEXTLINE
 TEST_F(CIDispatcher, ProfileAdded) {
   using midi2::ci::profile_configuration::added;
   using midi2::ci::profile_configuration::profile;
