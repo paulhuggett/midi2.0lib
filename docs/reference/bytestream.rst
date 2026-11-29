@@ -52,7 +52,8 @@ Translation:
 * A Channel Voice message becomes a MIDI 1.0 Channel Voice message (UMP message type
   0x2). Running status is supported. A Note On with velocity 0 is passed on as it is.
 * A System Common or System Real Time message becomes a System message (message type
-  0x1).
+  0x1). Running status doesn't apply to System Common messages: data bytes that follow a
+  complete System Common message are ignored until the next status byte.
 * A System Real Time byte (``F8``, ``FA``, ``FB``, ``FC``, ``FE``, or ``FF``) is translated
   as soon as it arrives, even between the bytes of another message, which it doesn't
   affect.
@@ -77,7 +78,7 @@ For each byte of input there are at most four words of output.
    Translates MIDI 1.0 Protocol UMP messages to a MIDI 1.0 bytestream. ``input_type`` is
    ``std::uint32_t`` and ``output_type`` is ``std::byte``.
 
-   Don't copy or move a ``to_bytestream``: see
+   A ``to_bytestream`` can be copied and moved but not assigned: see
    :ref:`reference/library:copying translators`.
 
 ``constexpr to_bytestream()``

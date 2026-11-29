@@ -126,7 +126,8 @@ Processing a message
    the rest of the message is discarded.
 #. It collects the fixed part of the message body, using the version 1 layout if the
    header's version is 1 and the version 2 layout otherwise, then any variable-length
-   data.
+   data. A Process Inquiry message whose version is 1 is discarded: M2-101 doesn't define
+   one.
 #. If the message doesn't fit in the buffer, it calls ``system.buffer_overflow(context)``
    and discards the rest of the message.
 #. Otherwise, it calls the handler for the message with the context, the header, and the
@@ -267,7 +268,8 @@ provide one receives only broadcast messages.
    Returns a dispatcher with the given Device ID and group, whose configuration is a
    ``function_config<Context, BufferSize>`` initialized from
    ``std::forward<Context>(context)``. ``Context`` and ``BufferSize`` must be given
-   explicitly.
+   explicitly, so ``context`` is an rvalue reference: pass a temporary, an object
+   cast with ``std::move()``, or a pointer. ``Context`` can't be a reference type.
 
 ``make_function_dispatcher<Context, BufferSize>()``
    Returns a dispatcher with a Device ID and group of 0 and a value-initialized context.

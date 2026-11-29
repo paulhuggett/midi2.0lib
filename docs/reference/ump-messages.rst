@@ -72,7 +72,8 @@ Message types
        ``start_of_clip``, ``end_of_clip``
 
 ``enum class message_type : std::uint8_t`` has one member for each of these message
-types, with the same name as the namespace and the MT value. The enumerations in namespace
+types, with the same name as the namespace and the MT value, and members such as
+``reserved32_06`` for the reserved message types. The enumerations in namespace
 ``midi2::ump::mt`` (``mt::utility``, ``mt::system_crt``, ``mt::m1cvm``, ``mt::data64``,
 ``mt::m2cvm``, ``mt::data128``, ``mt::flex_data``, and ``mt::stream``) give the status
 values within each message type.
@@ -93,7 +94,7 @@ as a nested ``adt::bit_range<Index, Bits>`` type, for example ``word0::channel``
 
 * a default constructor. For ``word0``, it sets the ``mt`` and ``status`` fields to the
   values that identify the message, and every other field to 0. Every other word is 0.
-* a constructor that takes the word's value as a ``std::uint32_t``.
+* an ``explicit`` constructor that takes the word's value as a ``std::uint32_t``.
 * ``explicit operator std::uint32_t()``, which returns the word's value.
 * ``bool check() const noexcept``, which returns ``true`` if the fields that identify the
   message hold the expected values. For a word other than ``word0``, ``check()`` usually
@@ -120,7 +121,8 @@ Fields
 
 For each field of each word there is a getter, ``constexpr auto field() const noexcept``,
 which returns the value of the field. A field whose value is fixed, such as ``mt`` and
-``status``, has only a getter. Every other field also has a setter:
+``status``, has only a getter. Every other field also has a setter, except that most
+reserved fields (such as ``word0::reserved0``) have neither:
 
 .. code-block:: cpp
 
@@ -172,8 +174,9 @@ classes also behave as containers of fixed capacity:
    ``product_instance_id_notification``.
 
 ``size()``, ``empty()``
-   The number of values held. For the SysEx messages, this is the ``number_of_bytes``
-   field. For text, it counts up to the first zero value.
+   The number of values held. For SysEx7, this is the ``number_of_bytes`` field. For
+   SysEx8, it is one less than ``number_of_bytes``, which also counts the Stream ID. For
+   text, it counts up to the first zero value.
 
 ``operator[](std::size_t i)``
    Returns a proxy object through which value ``i`` can be read and assigned.
@@ -184,16 +187,17 @@ classes also behave as containers of fixed capacity:
 
 ``data(std::initializer_list<T>)``, ``data(Range&& range, Proj proj = {})``, ``data(I first, S last)``
    Copy at most ``max_size()`` values into the message, after applying the projection
-   ``proj`` if it is given. For the SysEx messages, ``number_of_bytes`` is set to the
-   number of values copied; for the others, any unused values are set to 0. They return
-   ``*this``.
+   ``proj`` if it is given. For SysEx7, ``number_of_bytes`` is set to the number of
+   values copied, and for SysEx8 to one more than that; for the others, any unused values
+   are set to 0. They return ``*this``. When assertions are enabled, an initializer list
+   must not hold more than ``max_size()`` values.
 
 ``midi2::ump::max_size<T>::value`` (and ``max_size_v<T>``) is ``T{}.max_size()`` for
 these types, as a constant expression. For other types, ``max_size<T>`` has no
 ``value`` member.
 
-``data64::sysex7_message<T>`` and ``data128::sysex8_message<T>`` are concepts satisfied
-by the four SysEx7 and four SysEx8 message types.
+``data64::sysex7_message<T>`` is a concept satisfied by the four SysEx7 message types.
+There is no equivalent for SysEx8.
 
 ``flex_data::text_common`` also has ``data(std::u8string_view)``, and, if
 ``MIDI2_TEXT_COMMON_STRING`` is enabled, ``str()``. See

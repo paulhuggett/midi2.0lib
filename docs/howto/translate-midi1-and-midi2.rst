@@ -35,13 +35,16 @@ MIDI 1.0 to MIDI 2.0
 * RPN and NRPN parameter numbers (Control Change 101, 100, 99, and 98) are remembered in
   the same way. Data Entry (Control Change 6 and 38) produces a MIDI 2.0 Registered or
   Assignable Controller message, or nothing if no parameter number has been selected.
-  Selecting the RPN Null Function (7F, 7F) deselects the parameter number.
+  An RPN LSB of 7F after an RPN MSB of 7F (the RPN Null Function) deselects the
+  parameter number.
 * The value of a Data Entry MSB is held until a Data Entry LSB, another Data Entry MSB,
   or a parameter number shows that it is complete (M2-104 section D.3.3). Some MIDI 1.0
   devices never send the LSB, so call
   :cpp:func:`flush(group, channel) <midi2::ump::ump_to_midi2::flush>` (for example,
   after a short timeout) to send a held value. It produces at most one message, and
   nothing if no value is held.
+* A Note On with a velocity of 0 becomes a MIDI 2.0 Note Off with a velocity of 0x8000
+  (M2-104 section D.3.1).
 * Other messages are scaled up from 7 or 14 bits with the min-center-max algorithm (see
   :doc:`scale-values`). Every output message has the group of the input message that
   produced it.
@@ -51,7 +54,9 @@ MIDI 1.0 to MIDI 2.0
 MIDI 2.0 to MIDI 1.0
 --------------------
 
-* Values are scaled down by discarding their least significant bits.
+* Values are scaled down by discarding their least significant bits. A Note On whose
+  velocity becomes 0 is sent with a velocity of 1 instead, because a MIDI 1.0 Note On
+  with a velocity of 0 is a Note Off (M2-104 section D.2.1).
 * A Program Change with the Bank Valid flag set becomes Bank Select MSB, Bank Select LSB,
   and Program Change.
 * A Registered or Assignable Controller becomes the four Control Change messages of an

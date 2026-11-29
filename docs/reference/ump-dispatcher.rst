@@ -15,7 +15,9 @@ UMP dispatcher
      template <typename Context> struct function_config;
 
      template <typename Context>
-     ump_dispatcher<function_config<Context>> make_ump_function_dispatcher(Context&& context = Context{});
+       requires std::constructible_from<std::remove_cvref_t<Context>, Context>
+     ump_dispatcher<function_config<std::remove_cvref_t<Context>>>
+     make_ump_function_dispatcher(Context&& context = Context{});
 
      constexpr unsigned ump_message_size(message_type mt);
    }
@@ -250,10 +252,14 @@ take the context as ``Context&``. To use them through a reference to a base, see
    Constructs ``context`` from ``std::forward<Args>(args)...``.
 
 ``make_ump_function_dispatcher(Context&& context = Context{})``
-   Returns ``ump_dispatcher{function_config{std::forward<Context>(context)}}``. Because
-   ``function_config``'s constructor takes ``Context`` by value, ``context`` must be
-   copyable if it is an lvalue. To share an object that can't be copied, pass a pointer
-   to it, or construct the dispatcher with ``std::in_place`` instead.
+   *Requires:* ``std::remove_cvref_t<Context>`` can be constructed from ``context``.
+
+   Returns a dispatcher whose configuration is a
+   ``function_config<std::remove_cvref_t<Context>>`` that holds its own context: a copy
+   of ``context`` if it is an lvalue, or the moved value if it is an rvalue. To share an
+   object with the handlers, pass a pointer to it or ``std::ref(object)``. To construct a
+   context that can be neither copied nor moved, use the ``ump_dispatcher`` constructor
+   that takes ``std::in_place``.
 
 ``ump_message_size``
 --------------------

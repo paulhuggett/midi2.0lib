@@ -54,4 +54,6 @@ which do all of this for you.
 
 The 8-bit System Exclusive messages (``midi2::ump::data128::sysex8_in_1`` and the
 others) work in the same way, with up to 13 bytes in each packet. Each of their packets
-also carries a stream ID, so that several messages can be interleaved on one group.
+also carries a stream ID, so that several messages can be interleaved on one group. Their
+``number_of_bytes`` field counts the stream ID as well as the data bytes, so it is one
+more than ``size()``.

@@ -179,13 +179,13 @@ each call to ``push()``: output that doesn't fit is discarded.
 Copying translators
 ^^^^^^^^^^^^^^^^^^^
 
-.. warning::
+:cpp:class:`midi2::bytestream::to_ump` and
+:cpp:class:`midi2::bytestream::usbm1_to_bytestream` can be copied, moved, and assigned.
 
-   :cpp:class:`midi2::bytestream::to_bytestream`, :cpp:class:`midi2::ump::to_midi1`, and
-   :cpp:class:`midi2::ump::ump_to_midi2` each hold a UMP dispatcher whose context is a
-   pointer to the translator's own state. A copy or a moved-to object still refers to
-   the state of the original, so its output appears in the original. Don't copy or move
-   these three translators. Construct each one where it is to be used.
+:cpp:class:`midi2::bytestream::to_bytestream` and :cpp:class:`midi2::ump::ump_to_midi2`
+can be copied and moved, and the new object has its own copy of the state, but they
+can't be assigned. :cpp:class:`midi2::ump::to_midi1` can't be copied, moved, or assigned:
+construct it where it is to be used.
 
 Dispatchers
 -----------

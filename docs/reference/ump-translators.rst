@@ -18,8 +18,8 @@ output types, and have the ``push()``, ``empty()``, ``pop()``, and ``reset()`` m
 described in :ref:`reference/library:translators`. For each word of input there are at
 most four words of output.
 
-Neither translator can be copied or moved safely: see
-:ref:`reference/library:copying translators`.
+``ump_to_midi2`` can be copied and moved but not assigned; ``to_midi1`` can't be copied,
+moved, or assigned. See :ref:`reference/library:copying translators`.
 
 ``ump_to_midi2``
 ----------------
@@ -50,14 +50,15 @@ Translation:
 
 * Note Off, Note On, Poly Pressure, Channel Pressure, and Pitch Bend become the MIDI 2.0
   messages of the same names. 7-bit values are scaled to 16 or 32 bits, and the 14-bit
-  Pitch Bend to 32 bits, with :cpp:func:`midi2::ump::mcm_scale`.
+  Pitch Bend to 32 bits, with :cpp:func:`midi2::ump::mcm_scale`. A Note On with a velocity
+  of 0 becomes a MIDI 2.0 Note Off with a velocity of 0x8000.
 * A Bank Select MSB or LSB (Control Change 0 or 32) is recorded for its group and channel
   and produces no output. A Program Change becomes a MIDI 2.0 Program Change; if both
   Bank Select values have been recorded for its group and channel, the Bank Valid flag is
   set and the bank is included.
 * An RPN or NRPN parameter number (Control Change 101, 100, 99, or 98) is recorded for its
-  group and channel and produces no output. Selecting the RPN Null Function (7F, 7F)
-  deselects the parameter number.
+  group and channel and produces no output. An RPN LSB of 7F that follows an RPN MSB of
+  7F (the RPN Null Function) deselects the parameter number.
 * A Data Entry MSB (Control Change 6) is held. It is sent, as a MIDI 2.0 Registered
   Controller (for an RPN) or Assignable Controller (for an NRPN) whose value is the MSB
   and LSB scaled to 32 bits, when a Data Entry LSB (Control Change 38), another Data
@@ -88,8 +89,9 @@ Translation:
 
 * Note Off, Note On, Poly Pressure, Control Change, Channel Pressure, and Pitch Bend
   become the MIDI 1.0 messages of the same names. Values are scaled down to 7 or 14 bits
-  by discarding their least significant bits. The attributes of Note On and Note Off are
-  discarded.
+  by discarding their least significant bits. A Note On whose velocity scales to 0 is
+  sent with a velocity of 1, so that it isn't taken for a Note Off. The attributes of
+  Note On and Note Off are discarded.
 * A Program Change becomes a MIDI 1.0 Program Change. If its Bank Valid flag is set, it
   is preceded by Bank Select MSB and LSB.
 * A Registered Controller or Assignable Controller becomes the Control Change messages of

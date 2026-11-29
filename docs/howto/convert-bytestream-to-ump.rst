@@ -26,7 +26,7 @@ How it works
   received.
 * Channel Voice messages become MIDI 1.0 Channel Voice UMP messages (message type 0x2),
   and System Common and System Real Time messages become System messages (message type
-  0x1). Running status is supported.
+  0x1). Running status is supported for Channel Voice messages.
 * A System Real Time byte can appear anywhere, even between the bytes of another
   message, and is translated at once. It doesn't affect the message it interrupts: here,
   the Timing Clock (``F8``) is translated before the System Exclusive message around it.

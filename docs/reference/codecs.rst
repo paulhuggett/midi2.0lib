@@ -38,8 +38,9 @@ each of them, so that every byte of output is 7-bit. Both classes have the same 
    then resets itself. The decoder writes nothing.
 
 ``bool good() const``
-   For the decoder, ``false`` if a byte of input had its most significant bit set, which
-   can't occur in Mcoded7. Always ``true`` for the encoder.
+   For the decoder, ``false`` if one of the seven data bytes of a group had its most
+   significant bit set, which can't occur in Mcoded7. The decoder still writes a byte for
+   it. The first byte of each group isn't checked. Always ``true`` for the encoder.
 
 ``void reset()``
    Discards any partial group and prepares for a new sequence. For the decoder, it also

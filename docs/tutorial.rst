@@ -11,7 +11,7 @@ each part can be used without the others:
 #. :ref:`tutorial:answer a midi-ci discovery message`, using the MIDI-CI messages and
    dispatcher.
 
-You need a C++23 compiler and CMake 3.12 or later. The tutorial assumes that you know
+You need a C++23 compiler and CMake 3.20 or later. The tutorial assumes that you know
 the UMP format and MIDI-CI, and takes about half an hour. The complete source of every
 program is in the ``docs/examples`` directory of the midi2 repository.
 
@@ -22,7 +22,7 @@ Create an empty directory with this ``CMakeLists.txt``:
 
 .. code-block:: cmake
 
-   cmake_minimum_required(VERSION 3.22)
+   cmake_minimum_required(VERSION 3.20)
    project(midi2_tutorial LANGUAGES CXX)
 
    include(FetchContent)

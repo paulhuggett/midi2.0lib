@@ -187,7 +187,7 @@ Requirements
 
 * A C++23 compiler and standard library. Continuous integration tests Apple Clang
   (macOS 15), GCC 13, Clang 18, and MSVC (Visual Studio 2022).
-* `CMake <https://cmake.org>`_ 3.12 or later.
+* `CMake <https://cmake.org>`_ 3.20 or later.
 * `icubaby <https://github.com/paulhuggett/icubaby>`_, a small header-only Unicode
   library that the MIDI-CI text transcoders use. The CMake build fetches it
   automatically. See :doc:`howto/add-to-project`.
@@ -217,6 +217,6 @@ the reference.
   handlers reject every MUID, so install your own.
 * The ``group`` and ``channel`` fields of UMP messages are numbered from 0, as they are
   on the wire. MIDI 1.0 "channel 1" is channel 0.
-* Don't copy or move :cpp:class:`midi2::bytestream::to_bytestream`,
-  :cpp:class:`midi2::ump::to_midi1`, or :cpp:class:`midi2::ump::ump_to_midi2`. See
-  :ref:`reference/library:copying translators`.
+* :cpp:class:`midi2::ump::to_midi1` can't be copied or moved, and
+  :cpp:class:`midi2::bytestream::to_bytestream` and :cpp:class:`midi2::ump::ump_to_midi2`
+  can't be assigned. See :ref:`reference/library:copying translators`.

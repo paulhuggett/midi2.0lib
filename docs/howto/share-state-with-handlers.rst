@@ -55,5 +55,6 @@ configuration must outlive the dispatcher. The second part of the program does t
 
 .. note::
 
-   Pass the context to :cpp:func:`midi2::ump::make_ump_function_dispatcher` as an
-   rvalue, such as ``context{}`` or a pointer. The function doesn't accept an lvalue.
+   :cpp:func:`midi2::ump::make_ump_function_dispatcher` stores its own context: it
+   copies an lvalue argument and moves an rvalue. To have the handlers work on an object
+   of your own, pass a pointer to it or ``std::ref(object)``.
