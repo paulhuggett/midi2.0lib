@@ -98,6 +98,11 @@ add_library(midi2 ${MIDI2_HEADERS}
 )
 target_link_libraries(midi2 PUBLIC icubaby)
 setup_target(midi2)
+# MIDI2_TEXT_COMMON_STRING adds a member function to a class in a header, so the definition is needed by everything
+# that uses midi2.
+if(MIDI2_TEXT_COMMON_STRING)
+  target_compile_definitions(midi2 PUBLIC MIDI2_TEXT_COMMON_STRING=1)
+endif()
 target_include_directories(midi2 PUBLIC
   $<BUILD_INTERFACE:${INCLUDE_DIR}>
   $<INSTALL_INTERFACE:include>
