@@ -182,9 +182,12 @@ public:
   explicit counted(int v) noexcept : v_{v} { ++live_; }
   counted(counted const& other) noexcept : v_{other.v_} { ++live_; }
   counted(counted&& other) noexcept : v_{other.v_} { ++live_; }
-  ~counted() {
+  ~counted() noexcept {
     --live_;
-    destroyed_.push_back(v_);
+    try {
+      destroyed_.push_back(v_);
+    } catch (...) {
+    }
   }
 
   [[maybe_unused]] counted& operator=(counted const&) noexcept = default;
