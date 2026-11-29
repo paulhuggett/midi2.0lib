@@ -68,8 +68,7 @@ public:
     auto& config = ci_.config();
     config.system.on_check_muid(
         [](device*, std::uint8_t const group, ci::muid const m) { return group == ci_group && m == my_muid; });
-    config.management.on_endpoint(
-        [](device* const self, ci::header const& h, ci::endpoint const& e) { self->endpoint(h, e); });
+    config.management.on_endpoint([](device*, ci::header const& h, ci::endpoint const& e) { endpoint(h, e); });
   }
   device(device const&) = delete;
   device(device&&) = delete;
@@ -94,7 +93,7 @@ private:
   using ci_config = ci::function_config<device*, max_sysex_size>;
   ci::ci_dispatcher<ci_config> ci_{0x7F_b7, ci_group, ci_config{this}};
 
-  void endpoint(ci::header const& h, ci::endpoint const& e) const {
+  static void endpoint(ci::header const& h, ci::endpoint const& e) {
     std::cout << std::format("Inquiry: Endpoint from MUID 0x{:X}, status {}\n", h.remote_muid, e.status);
     if (e.status != 0_b7) {
       return;  // Only status 0 (Product Instance ID) is supported

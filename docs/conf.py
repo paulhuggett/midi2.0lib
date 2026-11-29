@@ -21,7 +21,7 @@ import pathlib
 import subprocess
 
 project = 'midi2'
-copyright = '2025-2026, Paul Bowen-Huggett'
+copyright = '2025-2026, Paul Bowen-Huggett'  # pylint: disable=redefined-builtin
 author = 'Paul Bowen-Huggett'
 version = '0.1'
 release = version
@@ -66,4 +66,5 @@ if os.environ.get('READTHEDOCS', None) == 'True':
         'XML_OUTPUT = xml',
     ])
     doxyfile = (root / 'Doxyfile').read_text() + '\n' + overrides + '\n'
-    subprocess.run(['doxygen', '-'], cwd=root, input=doxyfile, text=True, check=True)
+    # The command and its arguments are fixed, and no shell is used.
+    subprocess.run(['doxygen', '-'], cwd=root, input=doxyfile, text=True, check=True)  # nosec B603

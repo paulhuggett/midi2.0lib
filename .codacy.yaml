@@ -7,3 +7,6 @@ engines:
     exclude_paths:
       - unittests/**/*
       - /unittests/**/*
+  pylintpython3:
+    exclude_paths:
+      - docs/*.txt
