@@ -1,4 +1,4 @@
-//===-- Demo MIDI 2.0 Workbench Device ----------------------------------------*- C++ -*-===//
+//===-- Demo CoreMIDI Device --------------------------------------------------*- C++ -*-===//
 //
 // midi2 library under the MIT license.
 // See https://github.com/paulhuggett/AM_MIDI2.0Lib/blob/main/LICENSE for license information.
@@ -27,7 +27,7 @@
 //
 // Channel voice messages are logged. Run the program, then start (or refresh) the Workbench. Press Ctrl-C to quit.
 //
-// Usage: demo_workbench_device [-debug] [endpoint-name]
+// Usage: demo_coremidi_device [-debug] [endpoint-name]
 //
 // With -debug, the program also logs each UMP message that it receives or sends as hexadecimal words, and the bytes of
 // each System Exclusive message.
@@ -105,7 +105,7 @@ constexpr auto function_block_device_id = 0x7F_b7;
 constexpr auto resource_list_json = R"([{"resource":"DeviceInfo"}])"sv;
 constexpr auto device_info_json =
     R"({"manufacturerId":[125,0,0],"manufacturer":"midi2lib","familyId":[0,0],"family":"Demo",)"
-    R"("modelId":[0,0],"model":"Workbench Device","versionId":[0,0,0,1],"version":"0.0.1"})"sv;
+    R"("modelId":[0,0],"model":"CoreMIDI Device","versionId":[0,0,0,1],"version":"0.0.1"})"sv;
 constexpr auto status_ok_json = R"({"status":200})"sv;
 constexpr auto status_bad_request_json = R"({"status":400})"sv;
 constexpr auto status_not_found_json = R"({"status":404})"sv;
@@ -781,7 +781,7 @@ int run(std::string const& endpoint_name, bool const debug) {
   std::cout << std::unitbuf;
 
   MIDIClientRef client = 0;
-  if (OSStatus const err = MIDIClientCreateWithBlock(CFSTR("midi2lib workbench device"), &client, nullptr);
+  if (OSStatus const err = MIDIClientCreateWithBlock(CFSTR("midi2lib coremidi device"), &client, nullptr);
       err != noErr) {
     std::cerr << std::format("MIDIClientCreate failed ({})\n", err);
     return EXIT_FAILURE;
