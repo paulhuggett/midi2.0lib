@@ -66,13 +66,13 @@ jobs:
                 -D "CMAKE_CXX_COMPILER=clang++-${CLANG_VERSION}" \
                 -D MIDI2_DEMO=yes
 
-      # The workbench_device demo uses CoreMIDI and is built only on macOS.
+      # The coremidi_device demo uses CoreMIDI and is built only on macOS.
       - name: Run clang-tidy
         run: |
           find . -name \*.cpp \
 	         -not \( -path "./${BUILD_DIR}/*" \
 			 -or -path "./benchmark/*"             \
-			 -or -path "./demo/workbench_device/*" \
+			 -or -path "./demo/coremidi_device/*"  \
 		      \) -print0 | \
           xargs -0 \
 	        -I % "clang-tidy-${CLANG_VERSION}" "-p=${BUILD_DIR}/compile_commands.json" -header-filter=.* % | \

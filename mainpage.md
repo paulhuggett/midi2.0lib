@@ -464,7 +464,7 @@ Property data:
   },
 ```
 
-\example workbench_device.cpp
+\example coremidi_device.cpp
 
 This macOS program is a MIDI 2.0 device that the [MIDI 2.0 Workbench](https://github.com/midi2-dev/MIDI2.0Workbench)
 can connect to and test. It creates a CoreMIDI virtual source and destination with the same name, both using the MIDI
@@ -481,7 +481,7 @@ picks a new MUID and broadcasts a Discovery message so that other devices can co
 MUID when it quits. Channel voice note messages are logged.
 
 Run the program, then start (or refresh) the Workbench. An optional argument changes the endpoint name. Press Ctrl-C to
-quit. Usage: `demo_workbench_device [-debug] [endpoint-name]`. Each message the device handles is logged, for example:
+quit. Usage: `demo_coremidi_device [-debug] [endpoint-name]`. Each message the device handles is logged, for example:
 
 ```
 "midi2lib Demo Device" is ready (MUID 0x49BD0D0). Press Ctrl-C to quit.
