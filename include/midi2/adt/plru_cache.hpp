@@ -62,23 +62,10 @@ template <std::size_t Ways> class tree {
 public:
   /// Flip the access bits of the tree to indicate that \p way is the most recently used member.
   /// \param way  The index of the member which was accessed.
-  void touch(std::size_t const way) noexcept {
-    assert(way < Ways && "Way index is too large");
-    auto node = std::size_t{0};
-    auto start = std::size_t{0};
-    auto end = Ways;
-    while (node < Ways - 1U) {
-      auto const mid = std::midpoint(start, end);
-      auto const is_less = way < mid;
-      if (is_less) {
-        end = mid;
-      } else {
-        start = mid;
-      }
-      bits_[node] = is_less;
-      node = 2U * node + 1U + static_cast<unsigned>(!is_less);
-    }
-  }
+  void touch(std::size_t const way) noexcept { this->set_path(way, /*toward=*/false); }
+  /// Flip the access bits of the tree so that \p way is the next member to be returned by oldest().
+  /// \param way  The index of the member which is to be reused next.
+  void make_oldest(std::size_t const way) noexcept { this->set_path(way, /*toward=*/true); }
 
   /// Traverses the tree to find the index of the oldest member.
   /// \returns The index of the (approximately) least recently used member.
@@ -94,6 +81,29 @@ public:
   constexpr void reset() { bits_.reset(); }
 
 private:
+  /// Sets the access bits of the nodes on the path from the root of the tree to \p way.
+  /// \param way  The index of a member of the set.
+  /// \param toward  If true, each bit points towards \p way so that oldest() returns it. If false, each bit points away
+  ///   from \p way.
+  void set_path(std::size_t const way, bool const toward) noexcept {
+    assert(way < Ways && "Way index is too large");
+    auto node = std::size_t{0};
+    auto start = std::size_t{0};
+    auto end = Ways;
+    while (node < Ways - 1U) {
+      auto const mid = std::midpoint(start, end);
+      auto const is_less = way < mid;
+      if (is_less) {
+        end = mid;
+      } else {
+        start = mid;
+      }
+      // A bit value of 0 directs oldest() to the lower half, 1 to the upper half.
+      bits_[node] = is_less != toward;
+      node = 2U * node + 1U + static_cast<unsigned>(!is_less);
+    }
+  }
+
   std::bitset<Ways - 1U> bits_{};
 };
 
@@ -301,6 +311,22 @@ public:
   /// \param key  The key to search for.
   /// \returns True if the set contains \p key.
   [[nodiscard]] constexpr bool contains(Key key) const noexcept { return find_matching(tagged_key_type{key}) < Ways; }
+  /// \brief Removes \p key and destroys its value, if the set contains it.
+  ///
+  /// The member of the set which held \p key becomes the next to be reused.
+  /// \param key  The key to remove.
+  /// \returns True if the set contained \p key.
+  bool erase(Key const key) noexcept {
+    auto const vi = find_matching(tagged_key_type{key});
+    if (vi >= Ways) {
+      return false;
+    }
+    assert(keys_[vi].valid());
+    std::destroy_at(&values_[vi].value());
+    keys_[vi] = tagged_key_type{};
+    plru_.make_oldest(vi);
+    return true;
+  }
   /// \brief Destroys all of the values in the set.
   constexpr void clear() noexcept {
     for (auto index = std::size_t{0}; index < Ways; ++index) {
@@ -564,6 +590,18 @@ public:
   [[nodiscard]] constexpr bool contains(key_type key) const noexcept {
     assert(plru_cache::set(key) < Sets);
     return sets_[plru_cache::set(key)].contains(key);
+  }
+
+  /// \brief Removes the element with key \p key, if there is one.
+  ///
+  /// Use this function to discard a value which is known to be stale. The entry that held the element becomes the next
+  /// to be reused when a key in the same set is not found by access().
+  ///
+  /// \param key  The key of the element to remove.
+  /// \returns The number of elements removed (0 or 1).
+  std::size_t erase(key_type const key) noexcept {
+    assert(plru_cache::set(key) < Sets);
+    return sets_[plru_cache::set(key)].erase(key) ? 1U : 0U;
   }
 
   /// \brief Clears the contents of the cache.

@@ -98,46 +98,49 @@ void to_midi1::to_midi1_config::m2cvm::channel_pressure(context_type* const ctxt
 // rpn controller
 // ~~~~~~~~~~~~~~
 void to_midi1::to_midi1_config::m2cvm::rpn_controller(context_type* const ctxt, ump::m2cvm::rpn_controller const& in) {
-  pn_message(ctxt, context_type::pn_cache_key{in.group(), in.channel(), /*.is_rpn =*/true},
-             std::make_pair(in.bank(), in.index()), in.value());
+  pn_message(ctxt, context_type::pn_cache_key{in.group(), in.channel()},
+             context_type::pn_cache_value{.is_rpn = true, .msb = in.bank(), .lsb = in.index()}, in.value());
 }
 
 // nrpn controller
 // ~~~~~~~~~~~~~~~
 void to_midi1::to_midi1_config::m2cvm::nrpn_controller(context_type* const ctxt,
                                                        ump::m2cvm::nrpn_controller const& in) {
-  pn_message(ctxt, context_type::pn_cache_key{in.group(), in.channel(), /*.is_rpn=*/false},
-             std::make_pair(in.bank(), in.index()), in.value());
+  pn_message(ctxt, context_type::pn_cache_key{in.group(), in.channel()},
+             context_type::pn_cache_value{.is_rpn = false, .msb = in.bank(), .lsb = in.index()}, in.value());
 }
 
-void to_midi1::to_midi1_config::m2cvm::send_controller_number(
-    context_type* const ctxt, context_type::pn_cache_key const& key,
-    std::pair<std::uint8_t, std::uint8_t> const& controller_number) {
+void to_midi1::to_midi1_config::m2cvm::send_controller_number(context_type* const ctxt,
+                                                              context_type::pn_cache_key const& key,
+                                                              context_type::pn_cache_value const& pn) {
   auto const cc = [&key]() constexpr { return ump::m1cvm::control_change{}.group(key.group()).channel(key.channel()); };
   using enum control;
   // Controller number MSB/LSB
-  ctxt->push(cc().controller(std::to_underlying(key.is_rpn() ? rpn_msb : nrpn_msb)).value(controller_number.first));
-  ctxt->push(cc().controller(std::to_underlying(key.is_rpn() ? rpn_lsb : nrpn_lsb)).value(controller_number.second));
+  ctxt->push(cc().controller(std::to_underlying(pn.is_rpn ? rpn_msb : nrpn_msb)).value(pn.msb));
+  ctxt->push(cc().controller(std::to_underlying(pn.is_rpn ? rpn_lsb : nrpn_lsb)).value(pn.lsb));
 }
 
 void to_midi1::to_midi1_config::m2cvm::pn_message(context_type* const ctxt, context_type::pn_cache_key const& key,
-                                                  context_type::pn_cache_value const& controller_number,
-                                                  std::uint32_t const value) {
+                                                  context_type::pn_cache_value const& pn, std::uint32_t const value) {
   // The basic procedure for altering a parameter value is to first send the Registered or Non-Registered Parameter
   // Number corresponding to the parameter to be modified, followed by the Data Entry value to be applied to the
   // parameter.
+  //
+  // A MIDI 1.0 receiver has a single current parameter number for each channel: an RPN replaces an NRPN and vice
+  // versa. The cache therefore holds one entry for each group and channel which records both the parameter number most
+  // recently sent and whether it was an RPN or an NRPN. The parameter number is sent again unless both match.
   using enum control;
   static_assert(sizeof(key) <= sizeof(context_type::pn_cache_type::key_type));
-  auto const miss_fn = [ctxt, controller_number, key](std::uint16_t, std::size_t) {
+  auto const miss_fn = [ctxt, pn, key](std::uint16_t, std::size_t) {
     // The key was not in the cache or the associated value needs to be updated.
-    m2cvm::send_controller_number(ctxt, key, controller_number);
-    return controller_number;
+    m2cvm::send_controller_number(ctxt, key, pn);
+    return pn;
   };
-  auto const stale_fn = [controller_number](context_type::pn_cache_value const& in_cache) {
+  auto const valid_fn = [pn](context_type::pn_cache_value const& in_cache) {
     // We've got the key in the cache. Does the cached value match the desired?
-    return in_cache == controller_number;
+    return in_cache == pn;
   };
-  ctxt->pn_cache.access(static_cast<std::uint16_t>(key), miss_fn, stale_fn);
+  ctxt->pn_cache.access(static_cast<std::uint16_t>(key), miss_fn, valid_fn);
 
   // Data Entry MSB/LSB
   auto const scaled_value = mcm_scale<32, 14>(value);
@@ -151,6 +154,9 @@ void to_midi1::to_midi1_config::m2cvm::pn_message(context_type* const ctxt, cont
 void to_midi1::to_midi1_config::m2cvm::control_change(context_type* const ctxt, ump::m2cvm::control_change const& in) {
   constexpr auto m1v = ump::m1cvm::control_change::word0::value::bits();
   constexpr auto m2v = ump::m2cvm::control_change::word1::value::bits();
+  if (context_type::changes_pn(in.controller())) {
+    ctxt->forget_pn(context_type::pn_cache_key{in.group(), in.channel()});
+  }
   ctxt->push(ump::m1cvm::control_change{}
                  .group(in.group())
                  .channel(in.channel())
