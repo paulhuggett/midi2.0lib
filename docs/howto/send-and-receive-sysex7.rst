@@ -40,7 +40,8 @@ Receiving
   ``sysex7_continue()``, or ``sysex7_end()`` handler of its ``data64`` backend.
 * A packet is a range of its data bytes: ``begin()`` and ``end()`` cover the first
   ``number_of_bytes()`` bytes, ``size()`` returns their number, and ``operator[]`` reads
-  or writes one of them.
+  or writes one of them. The ``number_of_bytes`` field can hold values up to 15, but a
+  packet that claims more than six bytes is treated as holding six.
 * The dispatcher doesn't reassemble messages, because it doesn't allocate memory. Your
   handlers decide where the bytes go. Often they don't need to be stored at all: a
   :cpp:class:`midi2::ci::ci_dispatcher` can be given each byte as it arrives, as

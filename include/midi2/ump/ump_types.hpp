@@ -2832,17 +2832,21 @@ public:
   [[nodiscard]] constexpr auto cbegin() noexcept { return const_iterator{*this, 0}; }
 
   /// \returns An iterator referring to the position after the last data byte.
-  [[nodiscard]] constexpr auto end() noexcept { return iterator{*this, this->number_of_bytes()}; }
+  [[nodiscard]] constexpr auto end() noexcept { return iterator{*this, this->size()}; }
   /// \returns A const iterator referring to the position after the last data byte.
-  [[nodiscard]] constexpr auto end() const noexcept { return const_iterator{*this, this->number_of_bytes()}; }
+  [[nodiscard]] constexpr auto end() const noexcept { return const_iterator{*this, this->size()}; }
   /// \returns A const iterator referring to the position after the last data byte.
-  [[nodiscard]] constexpr auto cend() noexcept { return const_iterator{*this, this->number_of_bytes()}; }
+  [[nodiscard]] constexpr auto cend() noexcept { return const_iterator{*this, this->size()}; }
 
   /// \returns The maximum number of data bytes that the message can hold.
   // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
   [[nodiscard]] constexpr size_type max_size() const noexcept { return 6; }
+  /// The number_of_bytes field is 4 bits wide, but a message holds at most max_size() data bytes. A larger value
+  /// (which is invalid) yields max_size().
   /// \returns The number of data bytes in the message.
-  [[nodiscard]] constexpr size_type size() const noexcept { return this->number_of_bytes(); }
+  [[nodiscard]] constexpr size_type size() const noexcept {
+    return std::min(static_cast<size_type>(this->number_of_bytes()), this->max_size());
+  }
   /// \returns True if the message contains no data bytes, false otherwise.
   [[nodiscard]] constexpr bool empty() const noexcept { return this->size() == 0; }
 
