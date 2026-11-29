@@ -126,7 +126,10 @@ public:
   /// \brief Restore the translator to its original state.
   ///
   /// Any in-flight messages are lost and the group filter is reset to pass all groups.
-  constexpr void reset() noexcept { context_.reset(); }
+  constexpr void reset() noexcept {
+    context_.reset();
+    dispatcher_.reset();
+  }
 
 private:
   struct context_type {

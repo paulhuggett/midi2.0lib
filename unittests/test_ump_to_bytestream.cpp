@@ -485,5 +485,14 @@ TEST(UMPToBytestream, MoveConstruct) {
   push_all(moved, words(midi2::ump::system::tune_request{}));
   EXPECT_THAT(drain(moved), ElementsAre(midi2::to_byte(tune_request)));
 }
+// reset() discards a partly received multi-word message, so it can't corrupt the next input.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, ResetDiscardsPartialMessage) {
+  midi2::bytestream::to_bytestream ump2bs;
+  ump2bs.push(std::uint32_t{0x30167E7F});  // The first word of a two-word SysEx7 packet.
+  ump2bs.reset();
+  ump2bs.push(std::uint32_t{0x20903C40});  // A MIDI 1.0 Note On.
+  EXPECT_THAT(drain(ump2bs), ElementsAre(midi2::to_byte(note_on), std::byte{0x3C}, std::byte{0x40}));
+}
 
 }  // end anonymous namespace
