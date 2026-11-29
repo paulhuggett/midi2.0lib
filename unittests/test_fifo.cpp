@@ -187,6 +187,8 @@ public:
     try {
       destroyed_.push_back(v_);
     } catch (...) {
+      // do nothing
+      assert(false);
     }
   }
 
