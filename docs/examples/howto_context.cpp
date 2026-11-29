@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright © 2026 Paul Bowen-Huggett
 // SPDX-License-Identifier: MIT
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <format>
@@ -36,7 +37,7 @@ struct config {
   [[no_unique_address]] backend::flex_data_null<statistics> flex;
 };
 
-constexpr std::uint32_t note_on[] = {0x40903C00U, 0x80000000U};
+constexpr std::array note_on{std::uint32_t{0x40903C00U}, std::uint32_t{0x80000000U}};
 
 }  // end anonymous namespace
 

@@ -68,7 +68,7 @@ int main() {
       .on_property_data([](context& ctx, ci::header const&, std::span<std::byte const> const piece) {
         std::cout << std::format("  property data piece of {} bytes\n", piece.size());
         for (auto const b : piece) {
-          ctx.text.push_back(static_cast<char>(b));
+          ctx.text.push_back(static_cast<char>(std::to_underlying(b)));
         }
       })
       .on_end([](context& ctx, ci::header const&) { std::cout << std::format("property data: {}\nend\n", ctx.text); })

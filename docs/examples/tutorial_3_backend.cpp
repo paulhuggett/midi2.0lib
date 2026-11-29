@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright © 2026 Paul Bowen-Huggett
 // SPDX-License-Identifier: MIT
+#include <array>
 #include <bitset>
 #include <cstdint>
 #include <format>
@@ -13,7 +14,7 @@ namespace backend = midi2::ump::dispatcher_backend;
 
 // Records which notes are sounding on each of the 16 channels of group 0.
 struct held_notes {
-  std::bitset<128> notes[16];
+  std::array<std::bitset<128>, 16> notes;
 };
 
 // Handles the MIDI 2.0 Channel Voice messages. It inherits handlers that do nothing for all of the messages, then
