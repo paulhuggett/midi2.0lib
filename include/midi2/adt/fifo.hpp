@@ -15,9 +15,11 @@
 #define MIDI2_FIFO_HPP
 
 #include <array>
+#include <bit>
 #include <cassert>
 #include <climits>
 #include <cstddef>
+#include <memory>
 #include <type_traits>
 #include <utility>
 
@@ -91,8 +93,9 @@ public:
     ++write_index_;
     return true;
   }
-  /// \brief Inserts an element at the end.
-  /// \param args  The value of the element to append.
+  /// \brief Constructs an element in place at the end.
+  /// \tparam Args  The types of the arguments forwarded to the element's constructor.
+  /// \param args  The arguments forwarded to the element's constructor.
   /// \returns True if the element was appended, false if the container was full.
   template <typename... Args> constexpr bool emplace_back(Args&&... args) {
     if (this->full()) {
@@ -120,8 +123,8 @@ public:
   /// \returns True if the container is empty, false otherwise.
   [[nodiscard]] constexpr bool empty() const noexcept { return write_index_ == read_index_; }
   /// \brief Checks whether the container is full.
-  /// The FIFO is full then when both indices are equal but the "wrap" fields
-  /// different.
+  /// The FIFO is full when the two indices are equal but their "wrap" bits
+  /// differ.
   /// \returns True if the container is full, false otherwise.
   [[nodiscard]] constexpr bool full() const noexcept {
     return (write_index_ & mask_) == (read_index_ & mask_) && wrapped();
@@ -140,7 +143,7 @@ public:
 
   /// \brief Erases all elements from the container. After this call, size() returns zero.
   constexpr void clear() noexcept {
-    for (; read_index_ != write_index_; ++write_index_) {
+    for (; read_index_ != write_index_; ++read_index_) {
       std::destroy_at(&arr_[read_index_ & mask_].value());
     }
     assert(empty());
