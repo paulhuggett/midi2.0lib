@@ -72,7 +72,10 @@ public:
   /// \brief Restores the translator to its original state.
   ///
   /// Any in-flight messages and cached per-note controller numbers are lost.
-  void reset() { context_.reset(); }
+  void reset() {
+    context_.reset();
+    dispatcher_.reset();
+  }
 
 private:
   /// \brief Holds the converter's state

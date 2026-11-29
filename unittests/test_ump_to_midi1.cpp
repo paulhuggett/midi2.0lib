@@ -481,4 +481,18 @@ static_assert(!std::is_move_constructible_v<midi2::ump::to_midi1>);
 static_assert(!std::is_copy_assignable_v<midi2::ump::to_midi1>);
 static_assert(!std::is_move_assignable_v<midi2::ump::to_midi1>);
 
+// reset() discards a partly received multi-word message, so it can't corrupt the next input.
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, ResetDiscardsPartialMessage) {
+  midi2::ump::to_midi1 ump2m1;
+  ump2m1.push(std::uint32_t{0x30167E7F});  // The first word of a two-word SysEx7 packet.
+  ump2m1.reset();
+  ump2m1.push(std::uint32_t{0x20903C40});  // A MIDI 1.0 Note On.
+  std::vector<std::uint32_t> output;
+  while (!ump2m1.empty()) {
+    output.push_back(ump2m1.pop());
+  }
+  EXPECT_THAT(output, ElementsAre(std::uint32_t{0x20903C40}));
+}
+
 }  // end anonymous namespace

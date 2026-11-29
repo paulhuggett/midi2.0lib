@@ -695,5 +695,16 @@ TEST(UMPToMidi2, MoveConstruct) {
   moved.push(std::uint32_t{tune_request});
   EXPECT_THAT(drain(moved), ElementsAre(std::uint32_t{tune_request}));
 }
+// reset() discards a partly received multi-word message, so it can't corrupt the next input.
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, ResetDiscardsPartialMessage) {
+  midi2::ump::ump_to_midi2 ump2m2{0};
+  ump2m2.push(std::uint32_t{0x30167E7F});  // The first word of a two-word SysEx7 packet.
+  ump2m2.reset();
+  ump2m2.push(std::uint32_t{0x20903C40});  // A MIDI 1.0 Note On.
+  constexpr auto expected =
+      midi2::ump::m2cvm::note_on{}.group(0).channel(0).note(0x3C).attribute_type(0).velocity(0x8000).attribute(0);
+  EXPECT_THAT(drain(ump2m2), ElementsAre(std::uint32_t{get<0>(expected)}, std::uint32_t{get<1>(expected)}));
+}
 
 }  // end anonymous namespace

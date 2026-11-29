@@ -83,7 +83,10 @@ public:
 
   /// \brief Restores the translator to its original state.
   /// Any in-flight messages are lost.
-  constexpr void reset() { context_.reset(); }
+  constexpr void reset() {
+    context_.reset();
+    p_.reset();
+  }
 
   /// \brief Sends any RPN/NRPN value held for a group and channel.
   ///

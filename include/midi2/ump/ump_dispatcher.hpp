@@ -153,7 +153,7 @@ public:
   }
 
   /// \brief Discards any partially assembled message.
-  void reset() {
+  constexpr void reset() noexcept {
     // Note that this member function has to be defined in the class declaration to avoid a spurious GCC
     // warning that the function is defined but not used. See <https://gcc.gnu.org/bugzilla/show_bug.cgi?id=79001>
     pos_ = 0;
