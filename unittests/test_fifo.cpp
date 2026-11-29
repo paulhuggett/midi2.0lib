@@ -186,9 +186,9 @@ public:
     --live_;
     try {
       destroyed_.push_back(v_);
-    } catch (...) {
+    } catch (...) { // LCOV_EXCL_LINE
       // do nothing
-      assert(false);
+      assert(false); // LCOV_EXCL_LINE
     }
   }
 
