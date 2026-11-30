@@ -264,7 +264,7 @@ private:
         ctxt->push(in);
       }
       /// \brief Discards a message whose message type or status is reserved or not recognized.
-      static constexpr void unknown(context const*, std::span<std::uint32_t>) {
+      static constexpr void unknown(context const*, std::span<std::uint32_t>) { // LCOV_EXCL_LINE
         // Just drop bad messages
       }
     };
