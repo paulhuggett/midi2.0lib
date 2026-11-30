@@ -88,15 +88,15 @@ inline void call(Function&& function, Args&&... args) {
   }
 }
 
-/// \brief Returns the low 7 bits (that is, the bits in the interval [0..7] of the unsigned integral argument \p v.
+/// \brief Returns the low 7 bits (that is, the bits in the interval [0..6]) of the unsigned integral argument \p v.
 /// \param v  A value from which the low 7 bits will be extracted.
 /// \returns The low 7 bits of the unsigned integral argument \p v.
 [[nodiscard]] constexpr std::uint8_t lo7(std::unsigned_integral auto v) noexcept {
   return v & 0x7F;
 }
-/// Returns bits in the range [8..14] of the unsigned integral argument \p v.
-/// \param v  A value from which the low 7 bits will be extracted.
-/// \returns The bits in the range [8..14] of the unsigned integral argument \p v.
+/// \brief Returns the bits in the interval [7..13] of the unsigned integral argument \p v.
+/// \param v  A value from which bits 7 to 13 will be extracted.
+/// \returns The bits in the interval [7..13] of the unsigned integral argument \p v.
 [[nodiscard]] constexpr std::uint8_t hi7(std::unsigned_integral auto v) noexcept {
   return (v >> 7) & 0x7F;
 }

@@ -1,4 +1,4 @@
-//===-- Dispatcher Concept ----------------------------------------------------*- C++ -*-===//
+//===-- Translator Concept ----------------------------------------------------*- C++ -*-===//
 //
 // midi2 library under the MIT license.
 // See https://github.com/paulhuggett/AM_MIDI2.0Lib/blob/main/LICENSE for license information.
@@ -30,10 +30,13 @@ namespace midi2 {
 /// It must also define these functions:
 ///
 /// - `void push(InputType)`: this member function pushes an input message into the translator.
-/// - `bool empty() const`: Returns true if output is available, false otherwise.
+/// - `bool empty() const`: Returns true if no output is available, false otherwise.
 /// - `OutputType pop()`: Pulls a translated value from the object. `empty()` must return false when this function is
 ///   called.
 /// - `void reset()`: restore the translator to its initial state. Any partially translated messages are dropped.
+///
+/// InputType is the type of the values passed to push(), OutputType is the type of the values returned by pop(), and T
+/// is the type to be checked.
 template <typename InputType, typename OutputType, typename T>
 concept translator = requires(T v) {
   /// Type of input messages
@@ -43,7 +46,7 @@ concept translator = requires(T v) {
 
   /// Push an input message into the translator
   { v.push(InputType{}) };
-  /// Is output available?
+  /// Is the output empty?
   { std::as_const(v).empty() } -> std::convertible_to<bool>;
   /// Pop an output message from the translator. empty() must be false before this function is called.
   { v.pop() } -> std::convertible_to<OutputType>;
