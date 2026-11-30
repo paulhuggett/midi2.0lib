@@ -520,12 +520,12 @@ TEST(BytestreamToUMP, MIdi1BadDuplicateEndSysex) {
   EXPECT_THAT(convert(midi2::bytestream::to_ump{}, input), expected);
 }
 
-// This group of tests uses a bytestream which starts with one of the
-// reserved status byte values and followed by two 0 bytes to act as
-// dummy payload/parameters. We then have a standard note-on message.
+// This group of tests uses a bytestream which starts with a note-on message, followed by one of the reserved System
+// Common status byte values (F4 or F5) and three bytes to act as dummy payload/parameters. We then have a standard
+// note-off message.
 //
-// The tests expect the unknown status codes and two following bytes
-// to be ignored. The output should be a single note-on message.
+// The tests expect the unknown status codes and the three following bytes to be ignored: a System Common status byte
+// cancels running status. The output should be the note-on and note-off messages.
 class BytestreamToUMPReserved : public TestWithParam<std::uint8_t> {
 protected:
   static constexpr auto note_number_ = 0x3C_b;
@@ -564,8 +564,43 @@ TEST_P(BytestreamToUMPReserved, Midi1ReservedStatusCodeThenNoteOn) {
 }
 
 INSTANTIATE_TEST_SUITE_P(ReservedStatusCodes, BytestreamToUMPReserved,
-                         testing::Values(midi2::bytestream::status::reserved1, midi2::bytestream::status::reserved2,
-                                         midi2::bytestream::status::reserved3, midi2::bytestream::status::reserved4));
+                         testing::Values(midi2::bytestream::status::reserved1, midi2::bytestream::status::reserved2));
+
+// The undefined Real Time status bytes (F9 and FD) "should always be ignored, and the running status buffer should
+// remain unaffected" (MIDI 1.0 Detailed Specification 4.2.1, "Running Status"). Like the other Real Time bytes, they
+// may appear anywhere, including inside a System Exclusive message.
+class BytestreamToUMPReservedRealTime : public TestWithParam<std::uint8_t> {
+protected:
+  static std::byte status() { return static_cast<std::byte>(GetParam()); }
+};
+
+// NOLINTNEXTLINE
+TEST_P(BytestreamToUMPReservedRealTime, Ignored) {
+  std::array const input{status()};
+  EXPECT_THAT(convert(midi2::bytestream::to_ump{}, input), IsEmpty());
+}
+// NOLINTNEXTLINE
+TEST_P(BytestreamToUMPReservedRealTime, KeepsRunningStatus) {
+  std::array const input{0x91_b, 0x40_b, 0x50_b, status(), 0x41_b, 0x51_b};
+  auto const actual = convert(midi2::bytestream::to_ump{}, input);
+  EXPECT_THAT(actual, ElementsAre(UINT32_C(0x20914050), UINT32_C(0x20914151))) << " Actual: " << HexContainer(actual);
+}
+// NOLINTNEXTLINE
+TEST_P(BytestreamToUMPReservedRealTime, BetweenDataBytes) {
+  std::array const input{0x91_b, 0x40_b, status(), 0x50_b};
+  auto const actual = convert(midi2::bytestream::to_ump{}, input);
+  EXPECT_THAT(actual, ElementsAre(UINT32_C(0x20914050))) << " Actual: " << HexContainer(actual);
+}
+// NOLINTNEXTLINE
+TEST_P(BytestreamToUMPReservedRealTime, DoesNotEndSysEx) {
+  std::array const input{0xF0_b, 0x7E_b, 0x01_b, status(), 0x02_b, 0x03_b, 0xF7_b};
+  auto const actual = convert(midi2::bytestream::to_ump{}, input);
+  // A single complete-in-one packet holding all four data bytes.
+  EXPECT_THAT(actual, ElementsAre(UINT32_C(0x30047E01), UINT32_C(0x02030000))) << " Actual: " << HexContainer(actual);
+}
+
+INSTANTIATE_TEST_SUITE_P(ReservedRealTimeStatusCodes, BytestreamToUMPReservedRealTime,
+                         testing::Values(midi2::bytestream::status::reserved3, midi2::bytestream::status::reserved4));
 
 class BytestreamToUMPGroups : public TestWithParam<std::uint8_t> {};
 

@@ -107,6 +107,13 @@ void to_ump::push(std::byte const b) noexcept {
       this->convert(b, std::byte{0U}, std::byte{0U});
       return;
     }
+    if (midi1int == status::reserved3 || midi1int == status::reserved4) {
+      // There are two undefined Real Time status bytes (F9H, FDH). Since these may convey only timing information,
+      // they should always be ignored, and the running status buffer should remain unaffected. (MIDI 1.0 Detailed
+      // Specification 4.2.1, "Running Status") Like the other Real Time bytes, they don't end a System Exclusive
+      // message.
+      return;
+    }
 
     d0_ = b;
     d1_ = unknown;
