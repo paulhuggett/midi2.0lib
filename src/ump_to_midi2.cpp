@@ -77,35 +77,10 @@ void ump_to_midi2::to_midi2_config::m1cvm::control_change(ump_to_midi2::context*
   case bank_select: ctxt->bank[group][channel].set_msb(value); break;
   case bank_select_lsb: ctxt->bank[group][channel].set_lsb(value); break;
 
-  // A parameter number controller marks the end of any previous RPN/NRPN, so send its held value first.
-  // (M2-104 section D.3.3)
-  case nrpn_msb:
-    flush_pending(ctxt, c, group, channel);
-    c.pn_is_rpn = false;
-    c.set_number_msb(value);
-    break;
-  case nrpn_lsb:
-    flush_pending(ctxt, c, group, channel);
-    c.pn_is_rpn = false;
-    c.set_number_lsb(value);
-    break;
-
-  case rpn_msb:
-    flush_pending(ctxt, c, group, channel);
-    c.pn_is_rpn = true;
-    c.set_number_msb(value);
-    break;
-  case rpn_lsb:
-    flush_pending(ctxt, c, group, channel);
-    // Setting RPN to 7FH,7FH will disable the data entry, data increment, and data decrement controllers
-    // until a new RPN or NRPN is selected. (MIDI 1.0 Approved Protocol JMSC-0011)
-    if (c.pn_is_rpn && c.pn_msb_valid != 0U && c.pn_msb == 0x7FU && value == 0x7FU) {
-      c.reset();
-    } else {
-      c.pn_is_rpn = true;
-      c.set_number_lsb(value);
-    }
-    break;
+  case nrpn_msb: select_parameter(ctxt, c, group, channel, pn_kind::nrpn, pn_half::msb, value); break;
+  case nrpn_lsb: select_parameter(ctxt, c, group, channel, pn_kind::nrpn, pn_half::lsb, value); break;
+  case rpn_msb: select_parameter(ctxt, c, group, channel, pn_kind::rpn, pn_half::msb, value); break;
+  case rpn_lsb: select_parameter(ctxt, c, group, channel, pn_kind::rpn, pn_half::lsb, value); break;
 
   case data_entry_msb:
     // A subsequent Data Entry MSB completes the previous value.
@@ -142,11 +117,39 @@ void ump_to_midi2::to_midi2_config::m1cvm::control_change(ump_to_midi2::context*
   }
 }
 
+// select parameter
+// ~~~~~~~~~~~~~~~~
+void ump_to_midi2::to_midi2_config::m1cvm::select_parameter(struct context* const ctxt,
+                                                            struct context::parameter_number& c,
+                                                            std::uint8_t const group, std::uint8_t const channel,
+                                                            pn_kind const kind, pn_half const half,
+                                                            std::uint8_t const value) {
+  // A parameter number controller marks the end of any previous RPN/NRPN, so send its held value first.
+  // (M2-104 section D.3.3)
+  flush_pending(ctxt, c, group, channel);
+  // RPN and NRPN share one current parameter number on each channel. A change from one to the other starts a new
+  // parameter number, so neither half of the old one may be combined with the new one.
+  if (auto const is_rpn = kind == pn_kind::rpn; (c.pn_is_rpn != 0U) != is_rpn) {
+    c.reset();
+    c.pn_is_rpn = is_rpn;
+  }
+  if (half == pn_half::msb) {
+    c.set_number_msb(value);
+  } else {
+    c.set_number_lsb(value);
+  }
+  // A parameter number of 7F/7F is the RPN or NRPN Null Function. It disables Data Entry until a new parameter number
+  // is selected (MIDI 1.0 Approved Protocol JMSC-0011) and is not translated (M2-104 section D.3.3).
+  if (c.pn_msb_valid != 0U && c.pn_lsb_valid != 0U && c.pn_msb == 0x7FU && c.pn_lsb == 0x7FU) {
+    c.reset();
+  }
+}
+
 // flush pending
 // ~~~~~~~~~~~~~
 void ump_to_midi2::to_midi2_config::m1cvm::flush_pending(ump_to_midi2::context* const ctxt,
-                                                         struct ump_to_midi2::context::parameter_number& c,
-                                                         std::uint8_t const group, std::uint8_t const channel) {
+                                                         struct context::parameter_number& c, std::uint8_t const group,
+                                                         std::uint8_t const channel) {
   if (c.value_pending == 0U) {
     return;
   }

@@ -193,6 +193,7 @@ private:
       }
       /// \brief Forgets the selected parameter number and any Data Entry MSB value received for it.
       constexpr void reset() noexcept {
+        pn_is_rpn = false;
         value_pending = false;
         pn_msb_valid = false;
         pn_msb = 0;
@@ -238,7 +239,8 @@ private:
     /// \brief Utility messages go straight through.
     struct utility {
       /// \brief Discards a NOOP message.
-      static constexpr void noop(context const* const) { /* Just consume NOOP messages */
+      static constexpr void noop(context const* const) {
+        // Just consume NOOP messages
       }
       /// \brief Passes a JR Clock message (M2-104 section 7.2.2.1) through to the output unchanged.
       /// \param ctxt  The translator context.
@@ -262,7 +264,8 @@ private:
         ctxt->push(in);
       }
       /// \brief Discards a message whose message type or status is reserved or not recognized.
-      static constexpr void unknown(context const*, std::span<std::uint32_t>) { /* Just drop bad messages */
+      static constexpr void unknown(context const*, std::span<std::uint32_t>) { // LCOV_EXCL_LINE
+        // Just drop bad messages
       }
     };
     /// \brief System messages go straight through.
@@ -367,18 +370,42 @@ private:
       /// \param c  The parameter number state for \p group and \p channel.
       /// \param group  The UMP group.
       /// \param channel  The channel.
-      static void flush_pending(struct context* ctxt, struct context::parameter_number& c, std::uint8_t group,
+      static void flush_pending(ump_to_midi2::context* ctxt, struct context::parameter_number& c, std::uint8_t group,
                                 std::uint8_t channel);
 
     private:
+      /// \brief Says whether a parameter number controller is for an RPN or an NRPN.
+      enum class pn_kind : bool { nrpn, rpn };
+      /// \brief Says which half of a parameter number a controller carries.
+      enum class pn_half : bool { lsb, msb };
+
+      /// \brief Records one half of an RPN or NRPN parameter number (Control Change 101, 100, 99, or 98).
+      ///
+      /// Any held Data Entry value is sent first, because a parameter number controller ends the previous RPN/NRPN.
+      /// A change between RPN and NRPN forgets both halves of the old parameter number. A parameter number of 7F/7F
+      /// (the RPN or NRPN Null Function) deselects the parameter number, so later Data Entry produces no output.
+      /// \param ctxt  The translator context.
+      /// \param c  The parameter number state for \p group and \p channel.
+      /// \param group  The UMP group.
+      /// \param channel  The channel.
+      /// \param kind  Whether the controller is for an RPN or an NRPN.
+      /// \param half  Whether the controller carries the MSB or the LSB of the parameter number.
+      /// \param value  The 7-bit controller value.
+      static void select_parameter(ump_to_midi2::context* ctxt, struct context::parameter_number& c, std::uint8_t group,
+                                   std::uint8_t channel, pn_kind kind, pn_half half, std::uint8_t value);
+
+      // to_midi2_config has a data member called "context", and context has one called "parameter_number". MSVC
+      // parses member template declarations again once the class is complete, when the unqualified names would
+      // find those data members, so the types are named as ump_to_midi2::context and struct ...::parameter_number.
       template <typename T>
-      static void pn_control_message(struct context* const ctxt, struct context::parameter_number const& c,
+      static void pn_control_message(ump_to_midi2::context* const ctxt, struct context::parameter_number const& c,
                                      std::uint8_t const group, std::uint8_t const channel, std::uint8_t const value) {
         auto const out = T{}.group(group).channel(channel).bank(c.pn_msb).index(c.pn_lsb).value(
-            mcm_scale<14, 32>(static_cast<std::uint16_t>((static_cast<std::uint16_t>(c.value_msb) << 7) | value)));
+            mcm_scale<14, 32>(static_cast<std::uint16_t>((static_cast<std::uint16_t>(c.value_msb) << 7U) | value)));
         ctxt->push(out);
       }
     };
+
     /// \brief Data 64-bit messages go straight through.
     struct data64 {
       /// \brief Passes a System Exclusive (7-bit) Complete in One UMP message (M2-104 section 7.7) through to the
