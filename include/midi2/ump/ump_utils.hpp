@@ -47,7 +47,7 @@ enum class control : std::uint8_t {
 ///
 /// \tparam SourceBits The number of bits in the source value
 /// \tparam DestBits The number of bits in the destination value
-/// \param value The value whose scale it to be adjusted expressed in \p SourceBits bits
+/// \param value The value whose scale is to be adjusted expressed in \p SourceBits bits
 /// \returns The adjusted integer value in \p DestBits bits
 template <unsigned SourceBits, unsigned DestBits>
   requires(SourceBits > 1 && DestBits <= 32)

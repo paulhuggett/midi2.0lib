@@ -20,12 +20,24 @@
 
 namespace midi2 {
 
+/// \brief Concept defining the interface for a dispatcher object.
+///
 /// The dispatcher types provided by the library implement the protocol defined by this concept.
+/// Type T must define the following two types:
+///
+/// - A type `input_type` which is the same as InputType.
+/// - A type `config_type` which is the same as Config with any std::reference_wrapper<> and reference removed.
+///
+/// It must also define these functions:
 ///
 /// - `dispatch(InputType{})`: Deliver a single value to the dispatcher.
-/// - `Config& config()`: access the configuration object.
-/// - `void reset()`: restore the dispatcher to its initial state. Any partially processed messages are dropped.
-
+/// - `config()`: access the configuration object. It must be callable on both a const and a non-const object.
+///
+/// The library's dispatchers also have a `reset()` member function which restores the dispatcher to its initial state,
+/// dropping any partially processed message, but the concept doesn't require it.
+///
+/// Config is the configuration type, which may be a std::reference_wrapper<>. InputType is the type of the values
+/// passed to dispatch(), and T is the type to be checked.
 template <typename Config, typename InputType, typename T>
 concept dispatcher = requires(T v) {
   /// Type of input messages

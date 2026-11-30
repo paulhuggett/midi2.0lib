@@ -179,10 +179,8 @@ each call to ``push()``: output that doesn't fit is discarded.
 Copying translators
 ^^^^^^^^^^^^^^^^^^^
 
-:cpp:class:`midi2::bytestream::to_ump` and
-:cpp:class:`midi2::bytestream::usbm1_to_bytestream` can be copied, moved, and assigned.
-
-:cpp:class:`midi2::bytestream::to_bytestream` and :cpp:class:`midi2::ump::ump_to_midi2`
+:cpp:class:`midi2::bytestream::to_ump`, :cpp:class:`midi2::bytestream::usbm1_to_bytestream`,
+:cpp:class:`midi2::bytestream::to_bytestream`, and :cpp:class:`midi2::ump::ump_to_midi2`
 can be copied and moved, and the new object has its own copy of the state, but they
 can't be assigned. :cpp:class:`midi2::ump::to_midi1` can't be copied, moved, or assigned:
 construct it where it is to be used.
