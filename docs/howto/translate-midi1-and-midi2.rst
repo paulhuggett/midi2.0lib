@@ -35,8 +35,9 @@ MIDI 1.0 to MIDI 2.0
 * RPN and NRPN parameter numbers (Control Change 101, 100, 99, and 98) are remembered in
   the same way. Data Entry (Control Change 6 and 38) produces a MIDI 2.0 Registered or
   Assignable Controller message, or nothing if no parameter number has been selected.
-  An RPN LSB of 7F after an RPN MSB of 7F (the RPN Null Function) deselects the
-  parameter number.
+  A change between RPN and NRPN starts a new parameter number, so both of its halves
+  must be sent. An MSB and LSB that are both 7F (the RPN or NRPN Null Function) deselect
+  the parameter number.
 * The value of a Data Entry MSB is held until a Data Entry LSB, another Data Entry MSB,
   or a parameter number shows that it is complete (M2-104 section D.3.3). Some MIDI 1.0
   devices never send the LSB, so call

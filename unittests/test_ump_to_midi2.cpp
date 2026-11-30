@@ -443,6 +443,83 @@ TEST_F(UMPToMidi2PN, RPNNullSendsHeldValueThenForgetsIt) {
   EXPECT_THAT(convert(input_), ElementsAreArray(rpn(0x01, 0x02, 0x03, 0x00)));
 }
 
+// M2-104 section D.3.3: the RPN/NRPN Null Function, where both the MSB and LSB are 7F, is not translated. It
+// deselects the parameter number whichever half arrives first, so the Data Entry that follows produces no output.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, NullFunctionIsNotTranslated) {
+  using enum midi2::ump::control;
+  using pair = std::pair<midi2::ump::control, midi2::ump::control>;
+  for (auto const& [first, second] :
+       {pair{rpn_msb, rpn_lsb}, pair{rpn_lsb, rpn_msb}, pair{nrpn_msb, nrpn_lsb}, pair{nrpn_lsb, nrpn_msb}}) {
+    SCOPED_TRACE(testing::Message() << "controllers " << static_cast<unsigned>(std::to_underlying(first)) << ", "
+                                    << static_cast<unsigned>(std::to_underlying(second)));
+    input_.clear();
+    send(first, 0x7F);
+    send(second, 0x7F);
+    send(data_entry_msb, 0x03);
+    send(data_entry_lsb, 0x04);
+    EXPECT_THAT(convert(input_), IsEmpty());
+  }
+}
+
+// A Null Function made from one half of an RPN and one half of an NRPN isn't a Null Function: it is an incomplete
+// parameter number.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, MixedNullHalvesDontCombine) {
+  using enum midi2::ump::control;
+  send(rpn_msb, 0x7F);
+  send(nrpn_lsb, 0x7F);
+  send(data_entry_msb, 0x03);
+  send(data_entry_lsb, 0x04);
+  EXPECT_THAT(convert(input_), IsEmpty());
+}
+
+// RPN and NRPN share one current parameter number on each channel. A change from RPN to NRPN starts a new parameter
+// number, so the RPN's LSB must not be combined with the NRPN's MSB.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, ChangeFromRPNToNRPNForgetsBothHalves) {
+  using enum midi2::ump::control;
+  send(rpn_msb, 0x00);
+  send(rpn_lsb, 0x05);
+  send(nrpn_msb, 0x02);
+  send(data_entry_msb, 0x0A);
+  send(data_entry_lsb, 0x00);
+  EXPECT_THAT(convert(input_), IsEmpty());
+  // Once the NRPN's LSB arrives, the parameter number is complete.
+  send(nrpn_lsb, 0x03);
+  send(data_entry_msb, 0x0B);
+  send(data_entry_lsb, 0x01);
+  EXPECT_THAT(convert(input_), ElementsAreArray(nrpn(0x02, 0x03, 0x0B, 0x01)));
+}
+
+// The same applies to a change from NRPN to RPN.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, ChangeFromNRPNToRPNForgetsBothHalves) {
+  using enum midi2::ump::control;
+  send(nrpn_msb, 0x01);
+  send(nrpn_lsb, 0x02);
+  send(rpn_lsb, 0x00);
+  send(data_entry_msb, 0x0A);
+  send(data_entry_lsb, 0x00);
+  EXPECT_THAT(convert(input_), IsEmpty());
+  send(rpn_msb, 0x00);
+  send(data_entry_msb, 0x0B);
+  send(data_entry_lsb, 0x01);
+  EXPECT_THAT(convert(input_), ElementsAreArray(rpn(0x00, 0x00, 0x0B, 0x01)));
+}
+
+// Changing one half of an RPN's parameter number keeps the other half.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, ChangingOneHalfKeepsTheOther) {
+  using enum midi2::ump::control;
+  send(rpn_msb, 0x01);
+  send(rpn_lsb, 0x02);
+  send(rpn_lsb, 0x03);
+  send(data_entry_msb, 0x04);
+  send(data_entry_lsb, 0x05);
+  EXPECT_THAT(convert(input_), ElementsAreArray(rpn(0x01, 0x03, 0x04, 0x05)));
+}
+
 // Reset All Controllers sends any held value, then forgets the RPN/NRPN state. The reset message itself is passed
 // through.
 // NOLINTNEXTLINE

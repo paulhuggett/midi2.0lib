@@ -57,8 +57,10 @@ Translation:
   Bank Select values have been recorded for its group and channel, the Bank Valid flag is
   set and the bank is included.
 * An RPN or NRPN parameter number (Control Change 101, 100, 99, or 98) is recorded for its
-  group and channel and produces no output. An RPN LSB of 7F that follows an RPN MSB of
-  7F (the RPN Null Function) deselects the parameter number.
+  group and channel and produces no output. RPN and NRPN share one parameter number on
+  each channel, so a change from RPN to NRPN, or from NRPN to RPN, forgets both halves of
+  the old one. An MSB and LSB that are both 7F, in either order (the RPN or NRPN Null
+  Function), deselect the parameter number and are not translated (M2-104 section D.3.3).
 * A Data Entry MSB (Control Change 6) is held. It is sent, as a MIDI 2.0 Registered
   Controller (for an RPN) or Assignable Controller (for an NRPN) whose value is the MSB
   and LSB scaled to 32 bits, when a Data Entry LSB (Control Change 38), another Data
