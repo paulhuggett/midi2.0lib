@@ -174,7 +174,8 @@ classes also behave as containers of fixed capacity:
    ``product_instance_id_notification``.
 
 ``size()``, ``empty()``
-   The number of values held. For SysEx7, this is the ``number_of_bytes`` field. For
+   The number of values held. For SysEx7, this is the ``number_of_bytes`` field, limited
+   to ``max_size()`` because the 4-bit field can hold values up to 15. For
    SysEx8, it is one less than ``number_of_bytes``, which also counts the Stream ID. For
    text, it counts up to the first zero value.
 

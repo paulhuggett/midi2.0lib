@@ -316,6 +316,31 @@ TEST(UMPTypesSysex7, ReadArray) {
   EXPECT_EQ(message[4], 0x00);
   EXPECT_EQ(message[5], 0x00);
 }
+// The number_of_bytes field is 4 bits wide, but a SysEx7 packet holds at most 6 data bytes. Larger (invalid) values
+// must not let size() or end() reach beyond the packet's data.
+TEST(UMPTypesSysex7, NumberOfBytesAboveMaxSizeIsLimited) {
+  using sysex7_in_1 = midi2::ump::data64::sysex7_in_1;
+  using count_type = sysex7_in_1::word0::number_of_bytes::uinteger;
+  for (auto n = 7U; n <= 15U; ++n) {
+    auto message = sysex7_in_1{}.group(0).number_of_bytes(static_cast<count_type>(n));
+    EXPECT_EQ(message.size(), message.max_size()) << "number_of_bytes " << n;
+    EXPECT_FALSE(message.empty());
+    EXPECT_EQ(message.end() - message.begin(), 6);
+    EXPECT_EQ(message.cend() - message.cbegin(), 6);
+    auto const& cmessage = message;
+    EXPECT_EQ(cmessage.end() - cmessage.begin(), 6);
+  }
+}
+TEST(UMPTypesSysex7, NumberOfBytesUpToMaxSize) {
+  using sysex7_in_1 = midi2::ump::data64::sysex7_in_1;
+  using count_type = sysex7_in_1::word0::number_of_bytes::uinteger;
+  for (auto n = 0U; n <= 6U; ++n) {
+    auto const message = sysex7_in_1{}.group(0).number_of_bytes(static_cast<count_type>(n));
+    EXPECT_EQ(message.size(), n);
+    EXPECT_EQ(message.empty(), n == 0U);
+    EXPECT_EQ(message.end() - message.begin(), static_cast<std::ptrdiff_t>(n));
+  }
+}
 
 // M2-104-UM section 7.5.7: a key signature has up to 7 sharps or 7 flats; -8 means unknown or non-standard.
 TEST(UMPTypesFlexDataSetKeySignature, AllSharpsFlatsValuesAreValid) {
