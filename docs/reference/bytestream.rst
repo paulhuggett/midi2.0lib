@@ -63,10 +63,12 @@ Translation:
   is full and the next data byte arrives, or when the message ends.
 * Any other status byte ends a System Exclusive message, as if ``F7`` had been received
   first.
-* Data bytes before the first status byte are ignored. The reserved status bytes ``F4``,
-  ``F5``, ``F9``, and ``FD`` produce no output, but, like the other status bytes that
-  aren't System Real Time, they end a System Exclusive message and cancel running
-  status.
+* Data bytes before the first status byte are ignored. The reserved System Common status
+  bytes ``F4`` and ``F5`` produce no output, but, like the other status bytes that aren't
+  System Real Time, they end a System Exclusive message and cancel running status.
+* The reserved System Real Time status bytes ``F9`` and ``FD`` are ignored. Like the other
+  System Real Time bytes, they may appear anywhere and don't end a System Exclusive
+  message or affect running status (MIDI 1.0 Detailed Specification, "Running Status").
 
 For each byte of input there are at most four words of output.
 

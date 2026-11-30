@@ -55,7 +55,8 @@ enum class status : std::uint8_t {
 /// \brief Checks whether a byte is the status byte of a System Real Time message.
 ///
 /// System Real Time messages may appear anywhere in the bytestream (including between the bytes of other messages) and
-/// do not affect running status. The reserved System Real Time status bytes (0xF9 and 0xFD) are not included.
+/// do not affect running status. The reserved System Real Time status bytes (0xF9 and 0xFD) are not included: they
+/// have no message to translate, and a receiver should ignore them.
 ///
 /// \param midi1_byte  The byte to be checked.
 /// \returns True if \p midi1_byte is a System Real Time status byte; false otherwise.
