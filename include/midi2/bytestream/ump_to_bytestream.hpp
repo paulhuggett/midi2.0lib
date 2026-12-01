@@ -83,7 +83,11 @@ public:
   using output_type = std::byte;
 
   /// \brief Constructs a translator which passes messages from all groups.
-  constexpr to_bytestream() = default;
+  constexpr to_bytestream() noexcept = default;
+  /// \brief Constructs a translator which passes only messages from the specified groups.
+  /// \param group_bitmap  A bitmap indicating which groups should be included in the output: bit \e n selects group
+  ///   \e n. A value of 0 selects every group.
+  explicit constexpr to_bytestream(std::uint16_t const group_bitmap) noexcept { this->group_filter(group_bitmap); }
   /// \brief Constructs a translator with the same state as \p other.
   /// \param other  The translator to be copied.
   constexpr to_bytestream(to_bytestream const& other) : context_{other.context_}, dispatcher_{other.dispatcher_} {
@@ -119,13 +123,14 @@ public:
   void push(input_type const ump) { dispatcher_.dispatch(ump); }
 
   /// \brief Filter the output to only include messages from the specified groups
-  /// \param group_bitmap  A bitmap indicating which groups should be included in the output
+  /// \param group_bitmap  A bitmap indicating which groups should be included in the output: bit \e n selects group
+  ///   \e n. A value of 0 selects every group.
   constexpr void group_filter(std::uint16_t const group_bitmap) noexcept {
     context_.only_groups = group_bitmap == 0 ? std::uint16_t{0xFFFF} : group_bitmap;
   }
   /// \brief Restore the translator to its original state.
   ///
-  /// Any in-flight messages are lost and the group filter is reset to pass all groups.
+  /// Any in-flight messages are lost. The group filter is unchanged.
   constexpr void reset() noexcept {
     context_.reset();
     dispatcher_.reset();
@@ -163,7 +168,6 @@ private:
       return (only_groups & (1U << in.group())) == 0U;
     }
     constexpr void reset() noexcept {
-      only_groups = std::uint16_t{0xFFFF};
       status.reset();
       sysex_group.reset();
       output.clear();

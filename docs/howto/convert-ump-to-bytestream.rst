@@ -4,7 +4,7 @@ Convert UMP to a MIDI 1.0 bytestream
 :cpp:class:`midi2::bytestream::to_bytestream` converts MIDI 1.0 Protocol UMP messages
 to the bytes of a MIDI 1.0 bytestream, for example to drive a 5-pin DIN port. A UMP
 stream can carry 16 groups but a bytestream has no groups, so you usually select the
-groups that you want with ``group_filter()``:
+groups that you want when you construct it:
 
 .. literalinclude:: ../examples/howto_ump_to_bytestream.cpp
    :language: cpp
@@ -19,8 +19,9 @@ Output:
 How it works
 ------------
 
-* ``group_filter()`` takes a bitmap in which bit *n* selects group *n*. Messages in the
-  other groups are discarded, like the third Note On here. By default, every group is
+* The constructor takes a bitmap in which bit *n* selects group *n*. Messages in the
+  other groups are discarded, like the third Note On here. ``group_filter()`` changes
+  the selection later; ``reset()`` doesn't change it. By default, every group is
   selected, and the messages of all of the groups are merged into one bytestream.
 * Running status is used for Channel Voice messages, so the second Note On has no status
   byte. A System Common message cancels running status. A System Real Time message

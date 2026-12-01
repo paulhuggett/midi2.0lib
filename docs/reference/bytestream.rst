@@ -83,8 +83,12 @@ For each byte of input there are at most four words of output.
    A ``to_bytestream`` can be copied and moved but not assigned: see
    :ref:`reference/library:copying translators`.
 
-``constexpr to_bytestream()``
+``constexpr to_bytestream() noexcept``
    Constructs a translator that passes the messages of every group.
+
+``explicit constexpr to_bytestream(std::uint16_t group_bitmap) noexcept``
+   Constructs a translator that passes only the messages of the groups selected by
+   ``group_bitmap``, as for ``group_filter()``.
 
 ``constexpr void group_filter(std::uint16_t group_bitmap) noexcept``
    Passes only the messages of the groups whose bits are set in ``group_bitmap``: bit
@@ -92,9 +96,9 @@ For each byte of input there are at most four words of output.
    selects every group.
 
 ``constexpr void reset() noexcept``
-   Discards any waiting output and any partly received System Exclusive message, forgets
-   the running status and the System Exclusive message in progress, and selects every
-   group.
+   Discards any waiting output and any partly received System Exclusive message, and
+   forgets the running status and the System Exclusive message in progress. The group
+   filter is unchanged.
 
 Translation:
 

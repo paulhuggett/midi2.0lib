@@ -570,5 +570,32 @@ TEST(UMPToBytestream, ResetForgetsSysexInProgress) {
                          sysex7_end{}.group(1).number_of_bytes(1).data0(0x04)));
   EXPECT_THAT(drain(ump2bs), ElementsAre(std::byte{0xF0}, std::byte{0x03}, std::byte{0x04}, std::byte{0xF7}));
 }
+static_assert(std::is_nothrow_default_constructible_v<midi2::bytestream::to_bytestream>);
+static_assert(std::is_nothrow_constructible_v<midi2::bytestream::to_bytestream, std::uint16_t>);
+// The constructor that takes a group bitmap passes only the messages of those groups.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, ConstructorSetsGroupFilter) {
+  midi2::bytestream::to_bytestream ump2bs{std::uint16_t{1U << 1}};
+  ump2bs.push(std::uint32_t{0x20903C40});  // A MIDI 1.0 Note On in group 0.
+  ump2bs.push(std::uint32_t{0x21903C41});  // A MIDI 1.0 Note On in group 1.
+  EXPECT_THAT(drain(ump2bs), ElementsAre(midi2::to_byte(note_on), std::byte{0x3C}, std::byte{0x41}));
+}
+// A group bitmap of 0 passes the messages of every group.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, ConstructorZeroSelectsEveryGroup) {
+  midi2::bytestream::to_bytestream ump2bs{std::uint16_t{0}};
+  ump2bs.push(std::uint32_t{0x2F903C40});  // A MIDI 1.0 Note On in group 15.
+  EXPECT_THAT(drain(ump2bs), ElementsAre(midi2::to_byte(note_on), std::byte{0x3C}, std::byte{0x40}));
+}
+// reset() keeps the group filter.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, ResetKeepsGroupFilter) {
+  midi2::bytestream::to_bytestream ump2bs;
+  ump2bs.group_filter(std::uint16_t{1U << 1});
+  ump2bs.reset();
+  ump2bs.push(std::uint32_t{0x20903C40});  // A MIDI 1.0 Note On in group 0.
+  ump2bs.push(std::uint32_t{0x21903C41});  // A MIDI 1.0 Note On in group 1.
+  EXPECT_THAT(drain(ump2bs), ElementsAre(midi2::to_byte(note_on), std::byte{0x3C}, std::byte{0x41}));
+}
 
 }  // end anonymous namespace
