@@ -493,6 +493,48 @@ TEST_F(UMPToMidi2PN, LSBOnlyAdjustmentsAreSent) {
   EXPECT_THAT(convert(input_), ElementsAreArray(concat(rpn(0x01, 0x02, 0x03, 0x04), rpn(0x01, 0x02, 0x03, 0x05))));
 }
 
+// A Data Entry MSB belongs to the parameter number that it followed. Once a new parameter number is selected, a Data
+// Entry LSB on its own mustn't be combined with the old parameter's MSB (M2-104 section D.3.3).
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, NewParameterNumberForgetsDataEntryMSB) {
+  using enum midi2::ump::control;
+  send(rpn_msb, 0x01);
+  send(rpn_lsb, 0x02);
+  send(data_entry_msb, 0x03);
+  send(data_entry_lsb, 0x04);
+  send(rpn_msb, 0x05);
+  send(rpn_lsb, 0x06);
+  send(data_entry_lsb, 0x07);
+  EXPECT_THAT(convert(input_), ElementsAreArray(rpn(0x01, 0x02, 0x03, 0x04)));
+}
+
+// The same applies when only one half of the parameter number changes.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, NewParameterNumberLSBForgetsDataEntryMSB) {
+  using enum midi2::ump::control;
+  send(nrpn_msb, 0x01);
+  send(nrpn_lsb, 0x02);
+  send(data_entry_msb, 0x03);
+  send(data_entry_lsb, 0x04);
+  send(nrpn_lsb, 0x05);
+  send(data_entry_lsb, 0x06);
+  EXPECT_THAT(convert(input_), ElementsAreArray(nrpn(0x01, 0x02, 0x03, 0x04)));
+}
+
+// After a new parameter number, a Data Entry MSB and LSB are both sent for it.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, NewParameterNumberThenDataEntry) {
+  using enum midi2::ump::control;
+  send(rpn_msb, 0x01);
+  send(rpn_lsb, 0x02);
+  send(data_entry_msb, 0x03);
+  send(data_entry_lsb, 0x04);
+  send(rpn_lsb, 0x05);
+  send(data_entry_msb, 0x06);
+  send(data_entry_lsb, 0x07);
+  EXPECT_THAT(convert(input_), ElementsAreArray(concat(rpn(0x01, 0x02, 0x03, 0x04), rpn(0x01, 0x05, 0x06, 0x07))));
+}
+
 // The RPN Null message ends the RPN, so the held value is sent first. It must not then be combined with a Data Entry
 // LSB sent for a newly selected parameter.
 // NOLINTNEXTLINE

@@ -175,19 +175,33 @@ private:
       std::uint8_t value_msb_valid : 1 = false;  ///< True if a Data Entry MSB value has been received.
       std::uint8_t value_msb : 7 = 0;            ///< Set by data_entry_msb
 
-      /// \brief Records the MSB of the parameter number.
+      /// \brief Records the MSB of the parameter number and forgets any Data Entry MSB value.
+      ///
+      /// A Data Entry MSB value belongs to the parameter number that it followed, so it mustn't be combined with a
+      /// Data Entry LSB sent for a different one.
       /// \param value  The 7-bit parameter number MSB.
       constexpr void set_number_msb(std::uint8_t const value) noexcept {
         assert(value < 0x80);
         pn_msb = value;
         pn_msb_valid = true;
+        this->forget_value_msb();
       }
-      /// \brief Records the LSB of the parameter number.
+      /// \brief Records the LSB of the parameter number and forgets any Data Entry MSB value.
+      ///
+      /// A Data Entry MSB value belongs to the parameter number that it followed, so it mustn't be combined with a
+      /// Data Entry LSB sent for a different one.
       /// \param value  The 7-bit parameter number LSB.
       constexpr void set_number_lsb(std::uint8_t const value) noexcept {
         assert(value < 0x80);
         pn_lsb = value;
         pn_lsb_valid = true;
+        this->forget_value_msb();
+      }
+      /// \brief Forgets any Data Entry MSB value. The value must not be waiting to be sent.
+      constexpr void forget_value_msb() noexcept {
+        assert(value_pending == 0U && "a held Data Entry value must be sent before it is forgotten");
+        value_msb_valid = false;
+        value_msb = 0;
       }
       /// \brief Forgets the selected parameter number and any Data Entry MSB value received for it.
       constexpr void reset() noexcept {
@@ -377,7 +391,9 @@ private:
       /// \brief Records one half of an RPN or NRPN parameter number (Control Change 101, 100, 99, or 98).
       ///
       /// Any held Data Entry value is sent first, because a parameter number controller ends the previous RPN/NRPN.
-      /// A change between RPN and NRPN forgets both halves of the old parameter number. A parameter number of 7F/7F
+      /// The Data Entry MSB value is then forgotten, so a Data Entry LSB produces no output until a Data Entry MSB is
+      /// received for the new parameter number. A change between RPN and NRPN forgets both halves of the old parameter
+      /// number. A parameter number of 7F/7F
       /// (the RPN or NRPN Null Function) deselects the parameter number, so later Data Entry produces no output.
       /// \param ctxt  The translator context.
       /// \param c  The parameter number state for \p group and \p channel.

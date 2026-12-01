@@ -66,6 +66,9 @@ Translation:
   Entry MSB, a parameter number, or Reset All Controllers arrives on the same group and
   channel, or when ``flush()`` is called. If no Data Entry LSB has arrived, the LSB is
   taken to be 0. Data Entry with no parameter number selected produces no output.
+  A Data Entry LSB on its own is sent with the most recent Data Entry MSB. A parameter
+  number forgets that MSB, which belongs to the previous parameter, so a Data Entry LSB
+  produces no output until a Data Entry MSB arrives for the new one.
 * Every other Control Change becomes a MIDI 2.0 Control Change with its value scaled to
   32 bits. Reset All Controllers (Control Change 121) also deselects the parameter
   number.
