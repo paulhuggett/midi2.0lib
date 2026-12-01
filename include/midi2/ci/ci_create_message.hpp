@@ -10,12 +10,21 @@
 
 /// \file ci_create_message.hpp
 /// \brief Functions which serialize MIDI-CI messages to a sequence of bytes.
+///
+/// Each create_message() overload writes a message to the range defined by an output iterator and a sentinel, and
+/// returns an iterator past the last byte written. A message is written in parts (the header, then the body), and a
+/// part is written only if there is room for all of it. If the message does not fit, the parts that did fit may have
+/// been written and the iterator returned is equal to the sentinel. A message that fills the range exactly also
+/// returns an iterator equal to the sentinel, so to tell the two apart, use a range which is at least one byte larger
+/// than the largest message to be written. When writing to an output iterator that cannot run out of space, such as
+/// std::back_insert_iterator<>, use trivial_sentinel.
 
 #ifndef MIDI2_CI_CREATE_MESSAGE_HPP
 #define MIDI2_CI_CREATE_MESSAGE_HPP
 
 #include <algorithm>
 #include <bit>
+#include <concepts>
 #include <cstddef>
 #include <cstring>
 #include <iterator>
@@ -382,7 +391,8 @@ constexpr O safe_copy(O first, S last, T const& t) {
 /// \param span  The variable-length tail of the message.
 /// \returns An output iterator past the last element written. If there was not sufficient space, nothing is written
 ///   and \p first is advanced as far as \p last.
-/// \note As with safe_copy(), nothing is written if the range holds exactly the number of bytes required.
+/// \note As with safe_copy(), a range which holds exactly the number of bytes required is filled. The iterator returned
+///   is then equal to \p last, as it is when there is not sufficient space.
 template <typename ElementType, std::output_iterator<std::byte> O, std::sentinel_for<O> S>
   requires(std::is_trivially_copyable_v<ElementType> && alignof(ElementType) == 1)
 constexpr O write_packed_with_tail(O first, S const last, std::byte const* ptr, std::size_t const size,
@@ -485,6 +495,26 @@ constexpr O write_pe(O first, S const last, header const& hdr, property_exchange
 
 }  // end namespace details
 
+/// \brief Satisfied by the MIDI-CI message types that create_message() can serialize: those which have a
+///   details::type_to_packed<> specialization, such as discovery, invalidate_muid, and property_exchange::get_reply.
+template <typename T>
+concept ci_message = requires {
+  { details::type_to_packed<T>::id } -> std::convertible_to<message>;
+};
+
+namespace details {
+
+/// \brief Satisfied by the MIDI-CI message types T whose body has a fixed size: those for which type_to_packed<T>
+///   names the packed layouts for MIDI-CI version 1 and version 2. The other message types have their own
+///   create_message() overloads.
+template <typename T>
+concept fixed_size_message = ci_message<T> && requires {
+  typename type_to_packed<T>::v1;
+  typename type_to_packed<T>::v2;
+};
+
+}  // end namespace details
+
 /// \brief A sentinel which never compares equal to an iterator. Use this with create_message() when writing to an
 /// unbounded output iterator such as std::back_insert_iterator<>.
 struct trivial_sentinel {
@@ -503,7 +533,7 @@ struct trivial_sentinel {
 /// layout; any other version uses the version 2 layout. If the message is not defined for version 1, nothing is
 /// written.
 ///
-/// \tparam T  The type of the message.
+/// \tparam T  The type of the message: one whose body has a fixed size, such as discovery or invalidate_muid.
 /// \tparam O  An output iterator type which accepts std::byte values.
 /// \tparam S  A sentinel type for \p O.
 /// \param first  Along with \p last, the iterator-sentinel pair defining the range to which the bytes are written.
@@ -512,7 +542,7 @@ struct trivial_sentinel {
 /// \param t  The message.
 /// \returns An output iterator past the last element written.
 /// \note The bytes written do not include the F0 (start) and F7 (end) System Exclusive bytes.
-template <typename T, std::output_iterator<std::byte> O, std::sentinel_for<O> S>
+template <details::fixed_size_message T, std::output_iterator<std::byte> O, std::sentinel_for<O> S>
 constexpr O create_message(O first, S const last, header const& hdr, T const& t) {
   if (hdr.version == b7{1U}) {
     using v1_type = details::type_to_packed<T>::v1;

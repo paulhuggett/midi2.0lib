@@ -17,6 +17,7 @@
 #include <any>
 #include <array>
 #include <ranges>
+#include <type_traits>
 #include <vector>
 
 // Google Test/Mock
@@ -66,6 +67,36 @@ TEST(UMPToMIDI1, M2NoteOn) {
   auto const [expected0] = midi2::ump::m1cvm::note_on{}.group(0).channel(0).note(note).velocity(0x60);
   std::array const input{std::uint32_t{w0}, std::uint32_t{w1}};
   EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{expected0}));
+}
+// A MIDI 1.0 Note On with velocity 0 is a Note Off. A MIDI 2.0 Note On whose velocity scales to 0 must be sent with a
+// velocity of 1 (M2-104 section D.2.1).
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, M2NoteOnLowVelocityBecomesOne) {
+  constexpr auto note = 64;
+  for (auto const velocity : {std::uint16_t{0x0000}, std::uint16_t{0x0001}, std::uint16_t{0x01FF}}) {
+    auto const [w0, w1] = midi2::ump::m2cvm::note_on{}.group(0).channel(0).note(note).velocity(velocity);
+    auto const [expected] = midi2::ump::m1cvm::note_on{}.group(0).channel(0).note(note).velocity(1);
+    std::array const input{std::uint32_t{w0}, std::uint32_t{w1}};
+    EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{expected})) << "velocity=" << velocity;
+  }
+}
+// The smallest MIDI 2.0 velocity which scales to a MIDI 1.0 velocity of 1 is unchanged.
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, M2NoteOnVelocityOneUnchanged) {
+  constexpr auto note = 64;
+  auto const [w0, w1] = midi2::ump::m2cvm::note_on{}.group(0).channel(0).note(note).velocity(0x0200);
+  auto const [expected] = midi2::ump::m1cvm::note_on{}.group(0).channel(0).note(note).velocity(1);
+  std::array const input{std::uint32_t{w0}, std::uint32_t{w1}};
+  EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{expected}));
+}
+// A MIDI 2.0 Note Off with a velocity of 0 keeps its velocity.
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, M2NoteOffZeroVelocity) {
+  constexpr auto note = 64;
+  auto const [w0, w1] = midi2::ump::m2cvm::note_off{}.group(0).channel(0).note(note).velocity(0);
+  auto const [expected] = midi2::ump::m1cvm::note_off{}.group(0).channel(0).note(note).velocity(0);
+  std::array const input{std::uint32_t{w0}, std::uint32_t{w1}};
+  EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{expected}));
 }
 // NOLINTNEXTLINE
 TEST(UMPToMIDI1, M2NoteOff) {
@@ -339,6 +370,196 @@ TEST(UMPToMIDI1, M2NRPNController) {
   auto const actual = convert(input);
   EXPECT_THAT(actual, ElementsAreArray(expected));
 }
+// Appends the words of a UMP message to a vector.
+template <typename Message> void append(std::vector<std::uint32_t>& out, Message const& message) {
+  midi2::ump::apply(message, [&out](std::uint32_t const v) {
+    out.push_back(v);
+    return false;
+  });
+}
+
+// Appends the MIDI 1.0 Control Change messages of an RPN or NRPN sequence to a vector. If send_pn is false, the
+// parameter number (Control Change 101/100 or 99/98) is left out.
+void append_pn_sequence(std::vector<std::uint32_t>& out, std::uint8_t const group, std::uint8_t const channel,
+                        bool const is_rpn, bool const send_pn, std::uint8_t const msb, std::uint8_t const lsb,
+                        std::uint32_t const value) {
+  using enum midi2::ump::control;
+  auto const cc = [group, channel] { return midi2::ump::m1cvm::control_change{}.group(group).channel(channel); };
+  if (send_pn) {
+    append(out, cc().controller(is_rpn ? rpn_msb : nrpn_msb).value(msb));
+    append(out, cc().controller(is_rpn ? rpn_lsb : nrpn_lsb).value(lsb));
+  }
+  auto const value14 = midi2::ump::mcm_scale<32, 14>(value);
+  append(out, cc().controller(data_entry_msb).value(midi2::hi7(value14)));
+  append(out, cc().controller(data_entry_lsb).value(midi2::lo7(value14)));
+}
+
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, M2RPNThenNRPNWithTheSameNumber) {
+  // A MIDI 1.0 receiver has a single current parameter number for each channel, so an NRPN replaces an RPN and vice
+  // versa. Each change between RPN and NRPN must send the parameter number again, even if the bank and index are
+  // unchanged.
+  constexpr auto group = std::uint8_t{1};
+  constexpr auto channel = std::uint8_t{3};
+  constexpr auto bank = std::uint8_t{0};
+  constexpr auto index = std::uint8_t{0};
+  constexpr std::array values{std::uint32_t{0x12345678}, std::uint32_t{0x87654321}, std::uint32_t{0xCAFEBABE},
+                              std::uint32_t{0x40000000}};
+
+  auto const rpnc = [] { return midi2::ump::m2cvm::rpn_controller{}.group(group).channel(channel); };
+  auto const nrpnc = [] { return midi2::ump::m2cvm::nrpn_controller{}.group(group).channel(channel); };
+  std::vector<std::uint32_t> input;
+  append(input, rpnc().bank(bank).index(index).value(values[0]));
+  append(input, nrpnc().bank(bank).index(index).value(values[1]));
+  append(input, rpnc().bank(bank).index(index).value(values[2]));
+  append(input, rpnc().bank(bank).index(index).value(values[3]));
+
+  std::vector<std::uint32_t> expected;
+  append_pn_sequence(expected, group, channel, /*is_rpn=*/true, /*send_pn=*/true, bank, index, values[0]);
+  append_pn_sequence(expected, group, channel, /*is_rpn=*/false, /*send_pn=*/true, bank, index, values[1]);
+  append_pn_sequence(expected, group, channel, /*is_rpn=*/true, /*send_pn=*/true, bank, index, values[2]);
+  // The RPN is unchanged, so it isn't sent again.
+  append_pn_sequence(expected, group, channel, /*is_rpn=*/true, /*send_pn=*/false, bank, index, values[3]);
+  EXPECT_THAT(convert(input), ElementsAreArray(expected));
+}
+
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, M2NRPNThenRPNThenNRPN) {
+  constexpr auto group = std::uint8_t{2};
+  constexpr auto channel = std::uint8_t{5};
+  constexpr std::array values{std::uint32_t{0x12345678}, std::uint32_t{0x87654321}, std::uint32_t{0xCAFEBABE}};
+
+  auto const rpnc = [] { return midi2::ump::m2cvm::rpn_controller{}.group(group).channel(channel); };
+  auto const nrpnc = [] { return midi2::ump::m2cvm::nrpn_controller{}.group(group).channel(channel); };
+  std::vector<std::uint32_t> input;
+  append(input, nrpnc().bank(1).index(1).value(values[0]));
+  append(input, rpnc().bank(0).index(0).value(values[1]));
+  append(input, nrpnc().bank(1).index(1).value(values[2]));
+
+  std::vector<std::uint32_t> expected;
+  append_pn_sequence(expected, group, channel, /*is_rpn=*/false, /*send_pn=*/true, 1, 1, values[0]);
+  append_pn_sequence(expected, group, channel, /*is_rpn=*/true, /*send_pn=*/true, 0, 0, values[1]);
+  append_pn_sequence(expected, group, channel, /*is_rpn=*/false, /*send_pn=*/true, 1, 1, values[2]);
+  EXPECT_THAT(convert(input), ElementsAreArray(expected));
+}
+
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, M2PNChannelsAreIndependent) {
+  // The parameter number most recently sent is remembered separately for each group and channel.
+  constexpr auto group = std::uint8_t{1};
+  constexpr std::array values{std::uint32_t{0x12345678}, std::uint32_t{0x87654321}, std::uint32_t{0xCAFEBABE},
+                              std::uint32_t{0x40000000}};
+
+  auto const rpnc = [](std::uint8_t const channel) {
+    return midi2::ump::m2cvm::rpn_controller{}.group(group).channel(channel);
+  };
+  auto const nrpnc = [](std::uint8_t const g, std::uint8_t const channel) {
+    return midi2::ump::m2cvm::nrpn_controller{}.group(g).channel(channel);
+  };
+  std::vector<std::uint32_t> input;
+  append(input, rpnc(3).bank(0).index(2).value(values[0]));
+  append(input, nrpnc(group, 4).bank(0).index(2).value(values[1]));  // A different channel.
+  append(input, nrpnc(2, 3).bank(0).index(2).value(values[2]));      // A different group.
+  append(input, rpnc(3).bank(0).index(2).value(values[3]));
+
+  std::vector<std::uint32_t> expected;
+  append_pn_sequence(expected, group, 3, /*is_rpn=*/true, /*send_pn=*/true, 0, 2, values[0]);
+  append_pn_sequence(expected, group, 4, /*is_rpn=*/false, /*send_pn=*/true, 0, 2, values[1]);
+  append_pn_sequence(expected, 2, 3, /*is_rpn=*/false, /*send_pn=*/true, 0, 2, values[2]);
+  // Group 1, channel 3 still has RPN 0/2 selected.
+  append_pn_sequence(expected, group, 3, /*is_rpn=*/true, /*send_pn=*/false, 0, 2, values[3]);
+  EXPECT_THAT(convert(input), ElementsAreArray(expected));
+}
+
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, PassThroughControlChangeForgetsPN) {
+  // A Control Change which selects a parameter number (101, 100, 99, 98) or Reset All Controllers (121) changes the
+  // receiver's parameter number, so the next RPN must send its parameter number again. This is true whether the
+  // Control Change arrives as a MIDI 1.0 or a MIDI 2.0 message.
+  constexpr auto group = std::uint8_t{1};
+  constexpr auto channel = std::uint8_t{3};
+  constexpr std::array values{std::uint32_t{0x12345678}, std::uint32_t{0x87654321}};
+  using enum midi2::ump::control;
+  for (auto const controller : {rpn_msb, rpn_lsb, nrpn_msb, nrpn_lsb, reset_all_controllers}) {
+    for (auto const midi2_cc : {false, true}) {
+      SCOPED_TRACE(testing::Message() << "controller=" << static_cast<unsigned>(controller)
+                                      << " midi2_cc=" << midi2_cc);
+      auto const rpnc = [] {
+        return midi2::ump::m2cvm::rpn_controller{}.group(group).channel(channel).bank(0).index(2);
+      };
+      auto const m1cc =
+          midi2::ump::m1cvm::control_change{}.group(group).channel(channel).controller(controller).value(0);
+      std::vector<std::uint32_t> input;
+      append(input, rpnc().value(values[0]));
+      if (midi2_cc) {
+        append(input,
+               midi2::ump::m2cvm::control_change{}.group(group).channel(channel).controller(controller).value(0));
+      } else {
+        append(input, m1cc);
+      }
+      append(input, rpnc().value(values[1]));
+
+      std::vector<std::uint32_t> expected;
+      append_pn_sequence(expected, group, channel, /*is_rpn=*/true, /*send_pn=*/true, 0, 2, values[0]);
+      append(expected, m1cc);
+      append_pn_sequence(expected, group, channel, /*is_rpn=*/true, /*send_pn=*/true, 0, 2, values[1]);
+      EXPECT_THAT(convert(input), ElementsAreArray(expected));
+    }
+  }
+}
+
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, PassThroughControlChangeOtherChannelKeepsPN) {
+  // A Control Change on a different channel, or one which doesn't change the parameter number, doesn't make the
+  // translator send the parameter number again.
+  constexpr auto group = std::uint8_t{1};
+  constexpr auto channel = std::uint8_t{3};
+  constexpr std::array values{std::uint32_t{0x12345678}, std::uint32_t{0x87654321}};
+  using enum midi2::ump::control;
+  auto const rpnc = [] { return midi2::ump::m2cvm::rpn_controller{}.group(group).channel(channel).bank(0).index(2); };
+  auto const other_channel = midi2::ump::m1cvm::control_change{}.group(group).channel(4).controller(rpn_msb).value(0);
+  auto const other_group = midi2::ump::m1cvm::control_change{}.group(2).channel(channel).controller(rpn_msb).value(0);
+  auto const volume = midi2::ump::m1cvm::control_change{}.group(group).channel(channel).controller(7).value(100);
+  std::vector<std::uint32_t> input;
+  append(input, rpnc().value(values[0]));
+  append(input, other_channel);
+  append(input, other_group);
+  append(input, volume);
+  append(input, rpnc().value(values[1]));
+
+  std::vector<std::uint32_t> expected;
+  append_pn_sequence(expected, group, channel, /*is_rpn=*/true, /*send_pn=*/true, 0, 2, values[0]);
+  append(expected, other_channel);
+  append(expected, other_group);
+  append(expected, volume);
+  append_pn_sequence(expected, group, channel, /*is_rpn=*/true, /*send_pn=*/false, 0, 2, values[1]);
+  EXPECT_THAT(convert(input), ElementsAreArray(expected));
+}
+
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, SystemResetForgetsPN) {
+  constexpr auto group = std::uint8_t{1};
+  constexpr std::array values{std::uint32_t{0x12345678}, std::uint32_t{0x87654321}, std::uint32_t{0xCAFEBABE}};
+  auto const rpnc = [](std::uint8_t const channel) {
+    return midi2::ump::m2cvm::rpn_controller{}.group(group).channel(channel).bank(0).index(2);
+  };
+  auto const reset = midi2::ump::system::reset{}.group(group);
+  std::vector<std::uint32_t> input;
+  append(input, rpnc(3).value(values[0]));
+  append(input, rpnc(4).value(values[1]));
+  append(input, reset);
+  append(input, rpnc(3).value(values[2]));
+  append(input, rpnc(4).value(values[2]));
+
+  std::vector<std::uint32_t> expected;
+  append_pn_sequence(expected, group, 3, /*is_rpn=*/true, /*send_pn=*/true, 0, 2, values[0]);
+  append_pn_sequence(expected, group, 4, /*is_rpn=*/true, /*send_pn=*/true, 0, 2, values[1]);
+  append(expected, reset);
+  append_pn_sequence(expected, group, 3, /*is_rpn=*/true, /*send_pn=*/true, 0, 2, values[2]);
+  append_pn_sequence(expected, group, 4, /*is_rpn=*/true, /*send_pn=*/true, 0, 2, values[2]);
+  EXPECT_THAT(convert(input), ElementsAreArray(expected));
+}
+
 // NOLINTNEXTLINE
 TEST(UMPToMIDI1, PitchBend) {
   constexpr auto group = std::uint8_t{1};
@@ -442,6 +663,26 @@ TEST(UMPToMIDI1, SystemMessagePassThrough) {
     }
   }
   EXPECT_THAT(input, ContainerEq(output));
+}
+
+// The translator holds a cache which cannot be copied, so the translator itself can be neither copied nor moved.
+static_assert(!std::is_copy_constructible_v<midi2::ump::to_midi1>);
+static_assert(!std::is_move_constructible_v<midi2::ump::to_midi1>);
+static_assert(!std::is_copy_assignable_v<midi2::ump::to_midi1>);
+static_assert(!std::is_move_assignable_v<midi2::ump::to_midi1>);
+
+// reset() discards a partly received multi-word message, so it can't corrupt the next input.
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, ResetDiscardsPartialMessage) {
+  midi2::ump::to_midi1 ump2m1;
+  ump2m1.push(std::uint32_t{0x30167E7F});  // The first word of a two-word SysEx7 packet.
+  ump2m1.reset();
+  ump2m1.push(std::uint32_t{0x20903C40});  // A MIDI 1.0 Note On.
+  std::vector<std::uint32_t> output;
+  while (!ump2m1.empty()) {
+    output.push_back(ump2m1.pop());
+  }
+  EXPECT_THAT(output, ElementsAre(std::uint32_t{0x20903C40}));
 }
 
 }  // end anonymous namespace

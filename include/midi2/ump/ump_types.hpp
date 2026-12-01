@@ -39,6 +39,7 @@
 #include "midi2/adt/uinteger.hpp"
 #include "midi2/ump/ump_as_array.hpp"
 #include "midi2/ump/ump_utils.hpp"
+#include "midi2/utils.hpp"
 
 namespace midi2::ump {
 
@@ -357,6 +358,33 @@ protected:
 
 }  // end namespace details
 
+namespace details {
+
+/// \brief Satisfied if element Index of the tuple-like type T is derived from details::word_base.
+template <typename T, std::size_t Index>
+concept word_at = std::derived_from<std::remove_cvref_t<decltype(get<Index>(std::declval<T const&>()))>, word_base>;
+
+/// \brief True if the elements of the tuple-like type T whose indices are given by the std::index_sequence<> Indices
+///   are all derived from details::word_base. This primary template, false, is used if Indices is not a
+///   std::index_sequence<>.
+template <typename T, typename Indices> inline constexpr bool all_words = false;
+/// \brief True if the elements of the tuple-like type T with the indices in the pack Indices are all derived from
+///   details::word_base.
+template <typename T, std::size_t... Indices>
+inline constexpr bool all_words<T, std::index_sequence<Indices...>> = (word_at<T, Indices> && ...);
+
+}  // end namespace details
+
+/// \brief Satisfied by the UMP message types: tuple-like types of between one and four words (that is, up to 128 bits),
+///   each of which is derived from details::word_base. Values of these types can be passed to apply() and check().
+///
+/// The std::tuple_size check comes first so that a type which isn't tuple-like is rejected before the remaining
+/// constraints, which use std::tuple_size_v<T> and get<>(), are considered: for such a type they would be hard errors.
+template <typename T>
+concept ump_message =
+    requires { std::tuple_size<T>::value; } && std::tuple_size_v<T> >= 1 && std::tuple_size_v<T> <= 4 &&
+    details::all_words<T, std::make_index_sequence<std::tuple_size_v<T>>>;
+
 /// Calls the supplied function for each of the words in a UMP message of type \p T.
 ///
 /// Words are processed in order, starting from index 0. If the function returns a value which converts to
@@ -366,15 +394,13 @@ protected:
 /// \tparam T  A message type. One of the types defined in the midi2::ump namespace.
 /// \tparam Function  A function accepting a std::uint32_t message word. Returns a value which can be cast to
 ///   bool.
-/// \tparam Index  The index at which processing should start.
+/// \tparam Index  The index at which processing should start. Must be less than the number of words in \p T.
 /// \param message   An instance of one of the UMP message types.
 /// \param function  The function to be called for each member of the UMP message type.
 /// \returns  The result of the calling \p function which was converted to boolean true, or the
 ///   last result received.
-template <typename T, typename Function, std::size_t Index = 0>
-  requires(Index < std::tuple_size_v<T> &&
-           std::derived_from<std::remove_cvref_t<decltype(get<Index>(T{}))>, details::word_base> &&
-           std::is_constructible_v<bool, std::invoke_result_t<Function, std::uint32_t>>)
+template <ump_message T, std::invocable<std::uint32_t> Function, std::size_t Index = 0>
+  requires(Index < std::tuple_size_v<T> && std::is_constructible_v<bool, std::invoke_result_t<Function, std::uint32_t>>)
 constexpr std::invoke_result_t<Function, std::uint32_t> apply(T const& message, Function function) {
   auto result = function(static_cast<std::uint32_t>(get<Index>(message)));
   if (!bool{result}) {
@@ -390,12 +416,11 @@ constexpr std::invoke_result_t<Function, std::uint32_t> apply(T const& message, 
 /// This can be used to validate the internal consistency of a complete UMP message.
 ///
 /// \tparam T  A message type. One of the types defined in the midi2::ump namespace.
-/// \tparam Index  The index at which processing should start.
+/// \tparam Index  The index at which processing should start. Must be less than the number of words in \p T.
 /// \param message   An instance of one of the UMP message types.
 /// \returns  True if each of the check() functions returns true, false otherwise.
-template <typename T, std::size_t Index = 0>
-  requires(Index < std::tuple_size_v<T> &&
-           std::derived_from<std::remove_cvref_t<decltype(get<0>(T{}))>, details::word_base>)
+template <ump_message T, std::size_t Index = 0>
+  requires(Index < std::tuple_size_v<T>)
 constexpr bool check(T const& message) {
   if (!get<Index>(message).check()) {
     return false;
@@ -406,6 +431,47 @@ constexpr bool check(T const& message) {
     return check<T, Index + 1>(message);
   }
 }
+
+/// \brief The maximum number of elements held by a UMP message type which is accessible as an array, such as the
+///   data bytes of a sysex7 message or the characters of an endpoint name notification.
+///
+/// For such a type, this provides a member constant `value` equal to the value returned by the type's max_size()
+/// member function. For any other type, including UMP message types which don't have a max_size() member function,
+/// there is no `value` member. The template can be used with const- and volatile-qualified types.
+///
+/// This is not the same as std::tuple_size, which gives the number of 32-bit words in a UMP message.
+///
+/// \tparam T  The type whose maximum number of elements is to be provided.
+template <typename T> struct max_size {};
+
+namespace details {
+
+/// \brief An integral constant holding the value returned by T's max_size() member function.
+///
+/// The function is called through the member pointer &T::max_size so that the name is looked up only in T. A call
+/// written as T{}.max_size() fails with MSVC when T is a specialization of a class template, such as the sysex7 and
+/// sysex8 messages, apparently because MSVC also finds the midi2::ump::max_size class template.
+///
+/// \tparam T  A type with a constexpr max_size() member function which can be default-constructed in a constant
+///   expression.
+template <typename T>
+using max_size_constant = std::integral_constant<std::size_t, std::invoke(&T::max_size, T{})>;
+
+/// \brief Satisfied if T has a max_size() member function which can be called in a constant expression.
+template <typename T>
+concept constexpr_max_size = requires { typename max_size_constant<T>; };
+
+}  // end namespace details
+
+/// \brief The maximum number of elements held by a UMP message type which is accessible as an array.
+/// \tparam T  A UMP message type, possibly const- or volatile-qualified, with a constexpr max_size() member function.
+template <typename T>
+  requires ump_message<std::remove_cv_t<T>> && details::constexpr_max_size<std::remove_cv_t<T>>
+struct max_size<T> : details::max_size_constant<std::remove_cv_t<T>> {};
+
+/// \brief The maximum number of elements held by a UMP message type which is accessible as an array. Equal to
+///   max_size<T>::value.
+template <typename T> inline constexpr std::size_t max_size_v = max_size<T>::value;
 
 }  // end namespace midi2::ump
 
@@ -2766,17 +2832,21 @@ public:
   [[nodiscard]] constexpr auto cbegin() noexcept { return const_iterator{*this, 0}; }
 
   /// \returns An iterator referring to the position after the last data byte.
-  [[nodiscard]] constexpr auto end() noexcept { return iterator{*this, this->number_of_bytes()}; }
+  [[nodiscard]] constexpr auto end() noexcept { return iterator{*this, this->size()}; }
   /// \returns A const iterator referring to the position after the last data byte.
-  [[nodiscard]] constexpr auto end() const noexcept { return const_iterator{*this, this->number_of_bytes()}; }
+  [[nodiscard]] constexpr auto end() const noexcept { return const_iterator{*this, this->size()}; }
   /// \returns A const iterator referring to the position after the last data byte.
-  [[nodiscard]] constexpr auto cend() noexcept { return const_iterator{*this, this->number_of_bytes()}; }
+  [[nodiscard]] constexpr auto cend() noexcept { return const_iterator{*this, this->size()}; }
 
   /// \returns The maximum number of data bytes that the message can hold.
   // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
   [[nodiscard]] constexpr size_type max_size() const noexcept { return 6; }
+  /// The number_of_bytes field is 4 bits wide, but a message holds at most max_size() data bytes. A larger value
+  /// (which is invalid) yields max_size().
   /// \returns The number of data bytes in the message.
-  [[nodiscard]] constexpr size_type size() const noexcept { return this->number_of_bytes(); }
+  [[nodiscard]] constexpr size_type size() const noexcept {
+    return std::min(static_cast<size_type>(this->number_of_bytes()), this->max_size());
+  }
   /// \returns True if the message contains no data bytes, false otherwise.
   [[nodiscard]] constexpr bool empty() const noexcept { return this->size() == 0; }
 
@@ -2815,7 +2885,7 @@ public:
     case 3: this->data3(v); break;
     case 4: this->data4(v); break;
     case 5: this->data5(v); break;
-    default: assert(false && "Index out of range"); break;
+    default: assert(false && "Index out of range"); break; // LCOV_EXCL_LINE:
     }
     return *this;
   }
@@ -2830,7 +2900,7 @@ public:
     case 3: return this->data3();
     case 4: return this->data4();
     case 5: return this->data5();
-    default: assert(false && "Index out of range"); return 0;
+    default: assert(false && "Index out of range"); return 0; // LCOV_EXCL_LINE:
     }
   }
 
@@ -2846,13 +2916,13 @@ public:
 
   /// Copies data bytes from a range into the message. The number_of_bytes field is set to the number of values
   ///   copied.
-  /// \tparam Range  An input range whose elements are integral values.
+  /// \tparam Range  An input range whose elements are integral values once \p Proj has been applied.
   /// \tparam Proj  The type of the projection applied to each element of the range.
   /// \param range  The data bytes to be copied. At most max_size() values are copied.
   /// \param proj  A projection applied to each element of the range.
   /// \returns *this
   template <std::ranges::input_range Range, typename Proj = std::identity>
-    requires std::is_integral_v<std::remove_cvref_t<std::ranges::range_value_t<Range>>>
+    requires std::is_integral_v<::midi2::ump::details::projected_value_t<Range, Proj>>
   constexpr sysex7& data(Range&& range, Proj proj = {}) {
     auto const index = ::midi2::ump::details::data_helper<sysex7, 7U>::data(*this, std::forward<Range>(range), proj);
     return this->number_of_bytes(static_cast<word0::number_of_bytes::uinteger>(index));
@@ -2910,6 +2980,11 @@ using sysex7_start = details::sysex7<mt::data64::sysex7_start>;
 using sysex7_continue = details::sysex7<mt::data64::sysex7_continue>;
 /// A message which signals the end of a series of sysex7_start and sysex7_continue messages.
 using sysex7_end = details::sysex7<mt::data64::sysex7_end>;
+
+/// \brief Satisfied if the type T is one of the four System Exclusive (7-Bit) message types: sysex7_in_1,
+///   sysex7_start, sysex7_continue, and sysex7_end.
+template <typename T>
+concept sysex7_message = one_of<T, sysex7_in_1, sysex7_start, sysex7_continue, sysex7_end>;
 
 }  // namespace midi2::ump::data64
 
@@ -4993,6 +5068,78 @@ class end_of_clip;
 
 }  // namespace midi2::ump::stream
 
+/// \brief Reads and writes the name bytes of an Endpoint Name Notification message, which are reached by its
+///   name(index) and name(index, value) member functions rather than data().
+///
+/// The member functions are templates because midi2::ump::stream::endpoint_name_notification is incomplete here.
+template <> struct midi2::ump::details::element_access<midi2::ump::stream::endpoint_name_notification> {
+  /// \brief Returns a name byte of a message.
+  /// \tparam Message  The message type: midi2::ump::stream::endpoint_name_notification.
+  /// \param message  The message containing the name byte.
+  /// \param index  The index of the name byte.
+  /// \returns The name byte at \p index.
+  template <typename Message> static constexpr auto get(Message const& message, std::size_t const index) noexcept {
+    return message.name(index);
+  }
+  /// \brief Sets a name byte of a message.
+  /// \tparam Message  The message type: midi2::ump::stream::endpoint_name_notification.
+  /// \param message  The message containing the name byte.
+  /// \param index  The index of the name byte.
+  /// \param v  The new value of the name byte.
+  template <typename Message>
+  static constexpr void set(Message& message, std::size_t const index, typename Message::value_type const v) noexcept {
+    message.name(index, v);
+  }
+};
+
+/// \brief Reads and writes the ID bytes of a Product Instance Id Notification message, which are reached by its
+///   pid(index) and pid(index, value) member functions rather than data().
+///
+/// The member functions are templates because midi2::ump::stream::product_instance_id_notification is incomplete here.
+template <> struct midi2::ump::details::element_access<midi2::ump::stream::product_instance_id_notification> {
+  /// \brief Returns an ID byte of a message.
+  /// \tparam Message  The message type: midi2::ump::stream::product_instance_id_notification.
+  /// \param message  The message containing the ID byte.
+  /// \param index  The index of the ID byte.
+  /// \returns The ID byte at \p index.
+  template <typename Message> static constexpr auto get(Message const& message, std::size_t const index) noexcept {
+    return message.pid(index);
+  }
+  /// \brief Sets an ID byte of a message.
+  /// \tparam Message  The message type: midi2::ump::stream::product_instance_id_notification.
+  /// \param message  The message containing the ID byte.
+  /// \param index  The index of the ID byte.
+  /// \param v  The new value of the ID byte.
+  template <typename Message>
+  static constexpr void set(Message& message, std::size_t const index, typename Message::value_type const v) noexcept {
+    message.pid(index, v);
+  }
+};
+
+/// \brief Reads and writes the name bytes of a Function Block Name Notification message, which are reached by its
+///   name(index) and name(index, value) member functions rather than data().
+///
+/// The member functions are templates because midi2::ump::stream::function_block_name_notification is incomplete here.
+template <> struct midi2::ump::details::element_access<midi2::ump::stream::function_block_name_notification> {
+  /// \brief Returns a name byte of a message.
+  /// \tparam Message  The message type: midi2::ump::stream::function_block_name_notification.
+  /// \param message  The message containing the name byte.
+  /// \param index  The index of the name byte.
+  /// \returns The name byte at \p index.
+  template <typename Message> static constexpr auto get(Message const& message, std::size_t const index) noexcept {
+    return message.name(index);
+  }
+  /// \brief Sets a name byte of a message.
+  /// \tparam Message  The message type: midi2::ump::stream::function_block_name_notification.
+  /// \param message  The message containing the name byte.
+  /// \param index  The index of the name byte.
+  /// \param v  The new value of the name byte.
+  template <typename Message>
+  static constexpr void set(Message& message, std::size_t const index, typename Message::value_type const v) noexcept {
+    message.name(index, v);
+  }
+};
+
 // 7.1.1 Endpoint Discovery Message
 /// \brief The Endpoint Discovery message (section 7.1.1).
 class midi2::ump::stream::endpoint_discovery {
@@ -5107,6 +5254,16 @@ public:
   /// \param v  The value to be assigned to the word0::version_minor field.
   /// \returns *this
   MIDI2_UMP_GETTER_SETTER(word0, version_minor, ump::stream::endpoint_discovery)
+
+  /// The Filter bitmap is used by the requesting Device to specify the information to be retrieved.
+  enum class filter_mask : std::uint8_t {
+    endpoint_info = 1U << 0U,         ///< Requesting an Endpoint Info Notification
+    device_identity = 1U << 1U,       ///< Requesting a Device Identity Notification
+    endpoint_name = 1U << 2U,         ///< Requesting an Endpoint Name Notification
+    product_instance = 1U << 3U,      ///< Requesting a Product Instance Id Notification
+    stream_configuration = 1U << 4U,  ///< Requesting a Stream Configuration Notification
+  };
+
   /// \fn constexpr auto midi2::ump::stream::endpoint_discovery::filter() const noexcept
   /// \brief Returns the value of the word1::filter field.
   /// \returns The value of the word1::filter field.
@@ -5116,6 +5273,7 @@ public:
   /// \param v  The value to be assigned to the word1::filter field.
   /// \returns *this
   MIDI2_UMP_GETTER_SETTER(word1, filter, ump::stream::endpoint_discovery)
+
   /// \fn constexpr auto midi2::ump::stream::endpoint_discovery::value2() const noexcept
   /// \brief Returns the value of the word2::value2 field.
   /// \returns The value of the word2::value2 field.
@@ -5134,6 +5292,13 @@ public:
   /// \param v  The value to be assigned to the word3::value3 field.
   /// \returns *this
   MIDI2_UMP_GETTER_SETTER(word3, value3, ump::stream::endpoint_discovery)
+
+  /// \param bitmap  The filter_mask to be tested
+  /// \returns true if the message's filter mark specified the field given by \p bitmap
+  [[nodiscard]] constexpr bool filter_requests(filter_mask const bitmap) const noexcept {
+    return (static_cast<std::byte>(this->filter()) & static_cast<std::byte>(std::to_underlying(bitmap))) !=
+           std::byte{0U};
+  }
 
 private:
   friend struct ::std::tuple_size<endpoint_discovery>;
@@ -5607,6 +5772,148 @@ public:
   /// \returns *this
   MIDI2_UMP_GETTER_SETTER(word3, sw_revision_4, ump::stream::device_identity_notification)
 
+  /// Sets byte \p index of the device manufacturer's system exclusive ID.
+  /// \param index  The index of the byte to be set. Must be less than 3.
+  /// \param v  The value to be stored.
+  /// \returns *this
+  constexpr device_identity_notification& dev_manuf_sysex_id(std::size_t const index,
+                                                             adt::uinteger_t<7> const v) noexcept {
+    switch (index) {
+    case 0: this->dev_manuf_sysex_id_1(v); break;
+    case 1: this->dev_manuf_sysex_id_2(v); break;
+    case 2: this->dev_manuf_sysex_id_3(v); break;
+    default: assert(false && "Index out of range"); break; // LCOV_EXCL_LINE:
+    }
+    return *this;
+  }
+  /// Returns byte \p index of the device manufacturer's system exclusive ID.
+  /// \param index  The index of the byte to be returned. Must be less than 3.
+  /// \returns Byte \p index of the device manufacturer's system exclusive ID.
+  [[nodiscard]] constexpr adt::uinteger_t<7> dev_manuf_sysex_id(std::size_t const index) const noexcept {
+    switch (index) {
+    case 0: return this->dev_manuf_sysex_id_1();
+    case 1: return this->dev_manuf_sysex_id_2();
+    case 2: return this->dev_manuf_sysex_id_3();
+    default: assert(false && "Index out of range"); return 0; // LCOV_EXCL_LINE:
+    }
+  }
+  /// Returns the device manufacturer's system exclusive ID.
+  /// \returns The 3 bytes of the device manufacturer's system exclusive ID.
+  [[nodiscard]] constexpr std::array<adt::uinteger_t<7>, 3> dev_manuf_sysex_id() const noexcept {
+    return {this->dev_manuf_sysex_id_1(), this->dev_manuf_sysex_id_2(), this->dev_manuf_sysex_id_3()};
+  }
+
+  /// Copies the device manufacturer's system exclusive ID from an initializer list into the message. Any bytes not
+  ///   given a value are set to zero, so a one-byte ID is given as just that byte.
+  /// \tparam T  An integral type.
+  /// \param vs  The bytes to be copied. At most 3 values are copied.
+  /// \returns *this
+  template <std::integral T> constexpr device_identity_notification& dev_manuf_sysex_id(std::initializer_list<T> vs) {
+    assert(vs.size() <= 3 && "initializer list has too many members");
+    return this->dev_manuf_sysex_id(vs.begin(), vs.end());
+  }
+  /// Copies the device manufacturer's system exclusive ID from a range into the message. Any bytes not given a value
+  ///   are set to zero.
+  /// \tparam Range  An input range whose elements are integral once \p Proj has been applied.
+  /// \tparam Proj  The type of the projection applied to each element of the range.
+  /// \param range  The bytes to be copied. At most 3 values are copied.
+  /// \param proj  A projection applied to each element of the range.
+  /// \returns *this
+  template <std::ranges::input_range Range, typename Proj = std::identity>
+    requires std::is_integral_v<::midi2::ump::details::projected_value_t<Range, Proj>>
+  constexpr device_identity_notification& dev_manuf_sysex_id(Range&& range, Proj proj = {}) {
+    ::midi2::ump::details::set_fields<7, 3>(
+        std::ranges::begin(range), std::ranges::end(range), proj,
+        [this](std::size_t const index, adt::uinteger_t<7> const v) { this->dev_manuf_sysex_id(index, v); });
+    return *this;
+  }
+  /// Copies the device manufacturer's system exclusive ID from the iterator range [\p first, \p last) into the message.
+  ///   Any bytes not given a value are set to zero.
+  /// \tparam I  An input iterator type whose value type is integral.
+  /// \tparam S  A sentinel type for \p I.
+  /// \param first  The beginning of the range of bytes to be copied.
+  /// \param last  The end of the range of bytes to be copied. At most 3 values are copied.
+  /// \returns *this
+  template <std::input_iterator I, std::sentinel_for<I> S>
+    requires std::is_integral_v<std::remove_cvref_t<typename std::iterator_traits<I>::value_type>>
+  constexpr device_identity_notification& dev_manuf_sysex_id(I first, S last) {
+    ::midi2::ump::details::set_fields<7, 3>(
+        std::move(first), std::move(last), std::identity{},
+        [this](std::size_t const index, adt::uinteger_t<7> const v) { this->dev_manuf_sysex_id(index, v); });
+    return *this;
+  }
+
+  /// Sets byte \p index of the software revision level.
+  /// \param index  The index of the byte to be set. Must be less than 4.
+  /// \param v  The value to be stored.
+  /// \returns *this
+  constexpr device_identity_notification& sw_revision(std::size_t const index, adt::uinteger_t<7> const v) noexcept {
+    switch (index) {
+    case 0: this->sw_revision_1(v); break;
+    case 1: this->sw_revision_2(v); break;
+    case 2: this->sw_revision_3(v); break;
+    case 3: this->sw_revision_4(v); break;
+    default: assert(false && "Index out of range"); break; // LCOV_EXCL_LINE:
+    }
+    return *this;
+  }
+  /// Returns byte \p index of the software revision level.
+  /// \param index  The index of the byte to be returned. Must be less than 4.
+  /// \returns Byte \p index of the software revision level.
+  [[nodiscard]] constexpr adt::uinteger_t<7> sw_revision(std::size_t const index) const noexcept {
+    switch (index) {
+    case 0: return this->sw_revision_1();
+    case 1: return this->sw_revision_2();
+    case 2: return this->sw_revision_3();
+    case 3: return this->sw_revision_4();
+    default: assert(false && "Index out of range"); return 0; // LCOV_EXCL_LINE:
+    }
+  }
+  /// Returns the software revision level.
+  /// \returns The 4 bytes of the software revision level.
+  [[nodiscard]] constexpr std::array<adt::uinteger_t<7>, 4> sw_revision() const noexcept {
+    return {this->sw_revision_1(), this->sw_revision_2(), this->sw_revision_3(), this->sw_revision_4()};
+  }
+
+  /// Copies the software revision level from an initializer list into the message. Any bytes not given a value are
+  ///   set to zero.
+  /// \tparam T  An integral type.
+  /// \param vs  The bytes to be copied. At most 4 values are copied.
+  /// \returns *this
+  template <std::integral T> constexpr device_identity_notification& sw_revision(std::initializer_list<T> vs) {
+    assert(vs.size() <= 4 && "initializer list has too many members");
+    return this->sw_revision(vs.begin(), vs.end());
+  }
+  /// Copies the software revision level from a range into the message. Any bytes not given a value are set to zero.
+  /// \tparam Range  An input range whose elements are integral once \p Proj has been applied.
+  /// \tparam Proj  The type of the projection applied to each element of the range.
+  /// \param range  The bytes to be copied. At most 4 values are copied.
+  /// \param proj  A projection applied to each element of the range.
+  /// \returns *this
+  template <std::ranges::input_range Range, typename Proj = std::identity>
+    requires std::is_integral_v<::midi2::ump::details::projected_value_t<Range, Proj>>
+  constexpr device_identity_notification& sw_revision(Range&& range, Proj proj = {}) {
+    ::midi2::ump::details::set_fields<7, 4>(
+        std::ranges::begin(range), std::ranges::end(range), proj,
+        [this](std::size_t const index, adt::uinteger_t<7> const v) { this->sw_revision(index, v); });
+    return *this;
+  }
+  /// Copies the software revision level from the iterator range [\p first, \p last) into the message. Any bytes not
+  ///   given a value are set to zero.
+  /// \tparam I  An input iterator type whose value type is integral.
+  /// \tparam S  A sentinel type for \p I.
+  /// \param first  The beginning of the range of bytes to be copied.
+  /// \param last  The end of the range of bytes to be copied. At most 4 values are copied.
+  /// \returns *this
+  template <std::input_iterator I, std::sentinel_for<I> S>
+    requires std::is_integral_v<std::remove_cvref_t<typename std::iterator_traits<I>::value_type>>
+  constexpr device_identity_notification& sw_revision(I first, S last) {
+    ::midi2::ump::details::set_fields<7, 4>(
+        std::move(first), std::move(last), std::identity{},
+        [this](std::size_t const index, adt::uinteger_t<7> const v) { this->sw_revision(index, v); });
+    return *this;
+  }
+
 private:
   friend struct ::std::tuple_size<device_identity_notification>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
@@ -5866,7 +6173,165 @@ public:
   /// \returns *this
   MIDI2_UMP_GETTER_SETTER(word3, name14, ump::stream::endpoint_name_notification)
 
+  /// The type of the name bytes held by the message: UTF-8 code units.
+  using value_type = char8_t;
+  /// An unsigned integer type used to represent sizes and indices.
+  using size_type = std::size_t;
+  /// A signed integer type used to represent the distance between two iterators.
+  using difference_type = std::ptrdiff_t;
+  /// A random-access iterator over the name bytes of the message.
+  using iterator = ::midi2::ump::details::iterator_base<endpoint_name_notification>;
+  /// A random-access iterator over the name bytes of a const message.
+  using const_iterator = ::midi2::ump::details::iterator_base<endpoint_name_notification const>;
+
+  /// \returns An iterator referring to the first name byte.
+  [[nodiscard]] constexpr auto begin() noexcept { return iterator{*this, 0}; }
+  /// \returns A const iterator referring to the first name byte.
+  [[nodiscard]] constexpr auto begin() const noexcept { return const_iterator{*this, 0}; }
+  /// \returns A const iterator referring to the first name byte.
+  [[nodiscard]] constexpr auto cbegin() const noexcept { return const_iterator{*this, 0}; }
+
+  /// \returns An iterator referring to the position after the last name byte.
+  [[nodiscard]] constexpr auto end() noexcept { return iterator{*this, this->size()}; }
+  /// \returns A const iterator referring to the position after the last name byte.
+  [[nodiscard]] constexpr auto end() const noexcept { return const_iterator{*this, this->size()}; }
+  /// \returns A const iterator referring to the position after the last name byte.
+  [[nodiscard]] constexpr auto cend() const noexcept { return const_iterator{*this, this->size()}; }
+
+  /// \returns The maximum number of name bytes that the message can hold.
+  // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+  [[nodiscard]] constexpr size_type max_size() const noexcept { return 14U; }
+  /// Counts the name bytes in the message. The name ends at the first zero byte, or after max_size() bytes if there is
+  ///   no zero byte.
+  /// \returns The number of name bytes held by the message.
+  [[nodiscard]] constexpr size_type size() const noexcept {
+    auto index = size_type{0};
+    while (index < this->max_size() && this->name(index) != u8'\0') {
+      ++index;
+    }
+    return index;
+  }
+  /// \returns True if the message contains no name bytes, false otherwise.
+  [[nodiscard]] constexpr bool empty() const noexcept { return this->name(0) == u8'\0'; }
+
+#if defined(__cpp_explicit_this_parameter) && __cpp_explicit_this_parameter >= 202110L
+  /// Provides access to the name byte at position \p idx.
+  /// \param self  The message object.
+  /// \param idx  The index of the name byte to be accessed. Must be less than max_size().
+  /// \returns A proxy object which can be used to read or assign the name byte.
+  constexpr decltype(auto) operator[](this auto& self, std::size_t idx) noexcept {
+    return midi2::ump::details::array_subscript_proxy<std::remove_reference_t<decltype(self)>>{self, idx};
+  }
+#else
+  /// Provides access to the name byte at position \p idx.
+  /// \param idx  The index of the name byte to be accessed. Must be less than max_size().
+  /// \returns A proxy object which can be used to read or assign the name byte.
+  constexpr decltype(auto) operator[](std::size_t idx) noexcept {
+    return midi2::ump::details::array_subscript_proxy<endpoint_name_notification>{*this, idx};
+  }
+  /// Provides read-only access to the name byte at position \p idx.
+  /// \param idx  The index of the name byte to be accessed. Must be less than max_size().
+  /// \returns A proxy object which can be used to read the name byte.
+  constexpr decltype(auto) operator[](std::size_t idx) const noexcept {
+    return midi2::ump::details::array_subscript_proxy<endpoint_name_notification const>{*this, idx};
+  }
+#endif
+
+  /// Sets the name byte at position \p index.
+  /// \param index  The index of the name byte to be set. Must be less than max_size().
+  /// \param v  The value to be stored.
+  /// \returns *this
+  constexpr endpoint_name_notification& name(std::size_t const index, value_type const v) noexcept {
+    switch (index) {
+    case 0: this->name1(v); break;
+    case 1: this->name2(v); break;
+    case 2: this->name3(v); break;
+    case 3: this->name4(v); break;
+    case 4: this->name5(v); break;
+    case 5: this->name6(v); break;
+    case 6: this->name7(v); break;
+    case 7: this->name8(v); break;
+    case 8: this->name9(v); break;
+    case 9: this->name10(v); break;
+    case 10: this->name11(v); break;
+    case 11: this->name12(v); break;
+    case 12: this->name13(v); break;
+    case 13: this->name14(v); break;
+    default: assert(false && "Index out of range"); break; // LCOV_EXCL_LINE:
+    }
+    return *this;
+  }
+  /// Returns the name byte at position \p index.
+  /// \param index  The index of the name byte to be returned. Must be less than max_size().
+  /// \returns The name byte at position \p index.
+  [[nodiscard]] constexpr value_type name(std::size_t const index) const noexcept {
+    switch (index) {
+    case 0: return this->name1();
+    case 1: return this->name2();
+    case 2: return this->name3();
+    case 3: return this->name4();
+    case 4: return this->name5();
+    case 5: return this->name6();
+    case 6: return this->name7();
+    case 7: return this->name8();
+    case 8: return this->name9();
+    case 9: return this->name10();
+    case 10: return this->name11();
+    case 11: return this->name12();
+    case 12: return this->name13();
+    case 13: return this->name14();
+    default: assert(false && "Index out of range"); return 0; // LCOV_EXCL_LINE:
+    }
+  }
+
+  /// Copies name bytes from an initializer list into the message. Any unused bytes are set to zero.
+  /// \tparam T  An integral type which converts to char8_t.
+  /// \param vs  The name bytes to be copied. At most max_size() values are copied.
+  /// \returns *this
+  template <std::integral T>
+    requires std::is_convertible_v<T, char8_t>
+  constexpr endpoint_name_notification& name(std::initializer_list<T> vs) {
+    return this->zero_fill(::midi2::ump::details::data_helper<endpoint_name_notification, 8U>::data(*this, vs));
+  }
+
+  /// Copies name bytes from a range into the message. Any unused bytes are set to zero.
+  /// \tparam Range  An input range whose elements convert to char8_t once \p Proj has been applied.
+  /// \tparam Proj  The type of the projection applied to each element of the range.
+  /// \param range  The name bytes to be copied. At most max_size() values are copied.
+  /// \param proj  A projection applied to each element of the range.
+  /// \returns *this
+  template <std::ranges::input_range Range, typename Proj = std::identity>
+    requires std::is_convertible_v<::midi2::ump::details::projected_value_t<Range, Proj>, char8_t>
+  constexpr endpoint_name_notification& name(Range&& range, Proj proj = {}) {
+    return this->zero_fill(::midi2::ump::details::data_helper<endpoint_name_notification, 8U>::data(
+        *this, std::forward<Range>(range), proj));
+  }
+
+  /// Copies name bytes from the iterator range [\p first, \p last) into the message. Any unused bytes are set to
+  ///   zero.
+  /// \tparam I  An input iterator type whose value type converts to char8_t.
+  /// \tparam S  A sentinel type for \p I.
+  /// \param first  The beginning of the range of name bytes to be copied.
+  /// \param last  The end of the range of name bytes to be copied.
+  /// \returns *this
+  template <std::input_iterator I, std::sentinel_for<I> S>
+    requires std::is_convertible_v<std::remove_cvref_t<typename std::iterator_traits<I>::value_type>, char8_t>
+  constexpr endpoint_name_notification& name(I first, S last) {
+    return this->zero_fill(
+        ::midi2::ump::details::data_helper<endpoint_name_notification, 8U>::data(*this, first, last));
+  }
+
 private:
+  /// Sets the name bytes from position \p index to the end of the message to zero.
+  /// \param index  The index of the first name byte to be set to zero.
+  /// \returns *this
+  constexpr endpoint_name_notification& zero_fill(std::size_t const index) noexcept {
+    for (auto pos = index, limit = this->max_size(); pos < limit; ++pos) {
+      this->name(pos, u8'\0');
+    }
+    return *this;
+  }
+
   friend struct ::std::tuple_size<endpoint_name_notification>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
   template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
@@ -5883,6 +6348,11 @@ private:
 MIDI2_UMP_TUPLE(stream, endpoint_name_notification)
 // Define the span constructor for stream/endpoint_name_notification
 MIDI2_SPAN_CTOR(stream, endpoint_name_notification)
+
+static_assert(std::random_access_iterator<midi2::ump::stream::endpoint_name_notification::iterator>,
+              "endpoint_name_notification::iterator should meet the requirements of std::random_access_iterator");
+static_assert(std::random_access_iterator<midi2::ump::stream::endpoint_name_notification::const_iterator>,
+              "endpoint_name_notification::const_iterator should meet the requirements of std::random_access_iterator");
 
 // 7.1.5 Product Instance ID Notification Message
 /// \brief The Product Instance Id Notification message (section 7.1.5).
@@ -6125,7 +6595,165 @@ public:
   /// \returns *this
   MIDI2_UMP_GETTER_SETTER(word3, pid14, ump::stream::product_instance_id_notification)
 
+  /// The type of the ID bytes held by the message: ASCII characters.
+  using value_type = char8_t;
+  /// An unsigned integer type used to represent sizes and indices.
+  using size_type = std::size_t;
+  /// A signed integer type used to represent the distance between two iterators.
+  using difference_type = std::ptrdiff_t;
+  /// A random-access iterator over the ID bytes of the message.
+  using iterator = ::midi2::ump::details::iterator_base<product_instance_id_notification>;
+  /// A random-access iterator over the ID bytes of a const message.
+  using const_iterator = ::midi2::ump::details::iterator_base<product_instance_id_notification const>;
+
+  /// \returns An iterator referring to the first ID byte.
+  [[nodiscard]] constexpr auto begin() noexcept { return iterator{*this, 0}; }
+  /// \returns A const iterator referring to the first ID byte.
+  [[nodiscard]] constexpr auto begin() const noexcept { return const_iterator{*this, 0}; }
+  /// \returns A const iterator referring to the first ID byte.
+  [[nodiscard]] constexpr auto cbegin() const noexcept { return const_iterator{*this, 0}; }
+
+  /// \returns An iterator referring to the position after the last ID byte.
+  [[nodiscard]] constexpr auto end() noexcept { return iterator{*this, this->size()}; }
+  /// \returns A const iterator referring to the position after the last ID byte.
+  [[nodiscard]] constexpr auto end() const noexcept { return const_iterator{*this, this->size()}; }
+  /// \returns A const iterator referring to the position after the last ID byte.
+  [[nodiscard]] constexpr auto cend() const noexcept { return const_iterator{*this, this->size()}; }
+
+  /// \returns The maximum number of ID bytes that the message can hold.
+  // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+  [[nodiscard]] constexpr size_type max_size() const noexcept { return 14U; }
+  /// Counts the ID bytes in the message. The ID ends at the first zero byte, or after max_size() bytes if there is
+  ///   no zero byte.
+  /// \returns The number of ID bytes held by the message.
+  [[nodiscard]] constexpr size_type size() const noexcept {
+    auto index = size_type{0};
+    while (index < this->max_size() && this->pid(index) != u8'\0') {
+      ++index;
+    }
+    return index;
+  }
+  /// \returns True if the message contains no ID bytes, false otherwise.
+  [[nodiscard]] constexpr bool empty() const noexcept { return this->pid(0) == u8'\0'; }
+
+#if defined(__cpp_explicit_this_parameter) && __cpp_explicit_this_parameter >= 202110L
+  /// Provides access to the ID byte at position \p idx.
+  /// \param self  The message object.
+  /// \param idx  The index of the ID byte to be accessed. Must be less than max_size().
+  /// \returns A proxy object which can be used to read or assign the ID byte.
+  constexpr decltype(auto) operator[](this auto& self, std::size_t idx) noexcept {
+    return midi2::ump::details::array_subscript_proxy<std::remove_reference_t<decltype(self)>>{self, idx};
+  }
+#else
+  /// Provides access to the ID byte at position \p idx.
+  /// \param idx  The index of the ID byte to be accessed. Must be less than max_size().
+  /// \returns A proxy object which can be used to read or assign the ID byte.
+  constexpr decltype(auto) operator[](std::size_t idx) noexcept {
+    return midi2::ump::details::array_subscript_proxy<product_instance_id_notification>{*this, idx};
+  }
+  /// Provides read-only access to the ID byte at position \p idx.
+  /// \param idx  The index of the ID byte to be accessed. Must be less than max_size().
+  /// \returns A proxy object which can be used to read the ID byte.
+  constexpr decltype(auto) operator[](std::size_t idx) const noexcept {
+    return midi2::ump::details::array_subscript_proxy<product_instance_id_notification const>{*this, idx};
+  }
+#endif
+
+  /// Sets the ID byte at position \p index.
+  /// \param index  The index of the ID byte to be set. Must be less than max_size().
+  /// \param v  The value to be stored.
+  /// \returns *this
+  constexpr product_instance_id_notification& pid(std::size_t const index, value_type const v) noexcept {
+    switch (index) {
+    case 0: this->pid1(v); break;
+    case 1: this->pid2(v); break;
+    case 2: this->pid3(v); break;
+    case 3: this->pid4(v); break;
+    case 4: this->pid5(v); break;
+    case 5: this->pid6(v); break;
+    case 6: this->pid7(v); break;
+    case 7: this->pid8(v); break;
+    case 8: this->pid9(v); break;
+    case 9: this->pid10(v); break;
+    case 10: this->pid11(v); break;
+    case 11: this->pid12(v); break;
+    case 12: this->pid13(v); break;
+    case 13: this->pid14(v); break;
+    default: assert(false && "Index out of range"); break; // LCOV_EXCL_LINE:
+    }
+    return *this;
+  }
+  /// Returns the ID byte at position \p index.
+  /// \param index  The index of the ID byte to be returned. Must be less than max_size().
+  /// \returns The ID byte at position \p index.
+  [[nodiscard]] constexpr value_type pid(std::size_t const index) const noexcept {
+    switch (index) {
+    case 0: return this->pid1();
+    case 1: return this->pid2();
+    case 2: return this->pid3();
+    case 3: return this->pid4();
+    case 4: return this->pid5();
+    case 5: return this->pid6();
+    case 6: return this->pid7();
+    case 7: return this->pid8();
+    case 8: return this->pid9();
+    case 9: return this->pid10();
+    case 10: return this->pid11();
+    case 11: return this->pid12();
+    case 12: return this->pid13();
+    case 13: return this->pid14();
+    default: assert(false && "Index out of range"); return 0; // LCOV_EXCL_LINE:
+    }
+  }
+
+  /// Copies ID bytes from an initializer list into the message. Any unused bytes are set to zero.
+  /// \tparam T  An integral type which converts to char8_t.
+  /// \param vs  The ID bytes to be copied. At most max_size() values are copied.
+  /// \returns *this
+  template <std::integral T>
+    requires std::is_convertible_v<T, char8_t>
+  constexpr product_instance_id_notification& pid(std::initializer_list<T> vs) {
+    return this->zero_fill(::midi2::ump::details::data_helper<product_instance_id_notification, 8U>::data(*this, vs));
+  }
+
+  /// Copies ID bytes from a range into the message. Any unused bytes are set to zero.
+  /// \tparam Range  An input range whose elements convert to char8_t once \p Proj has been applied.
+  /// \tparam Proj  The type of the projection applied to each element of the range.
+  /// \param range  The ID bytes to be copied. At most max_size() values are copied.
+  /// \param proj  A projection applied to each element of the range.
+  /// \returns *this
+  template <std::ranges::input_range Range, typename Proj = std::identity>
+    requires std::is_convertible_v<::midi2::ump::details::projected_value_t<Range, Proj>, char8_t>
+  constexpr product_instance_id_notification& pid(Range&& range, Proj proj = {}) {
+    return this->zero_fill(::midi2::ump::details::data_helper<product_instance_id_notification, 8U>::data(
+        *this, std::forward<Range>(range), proj));
+  }
+
+  /// Copies ID bytes from the iterator range [\p first, \p last) into the message. Any unused bytes are set to
+  ///   zero.
+  /// \tparam I  An input iterator type whose value type converts to char8_t.
+  /// \tparam S  A sentinel type for \p I.
+  /// \param first  The beginning of the range of ID bytes to be copied.
+  /// \param last  The end of the range of ID bytes to be copied.
+  /// \returns *this
+  template <std::input_iterator I, std::sentinel_for<I> S>
+    requires std::is_convertible_v<std::remove_cvref_t<typename std::iterator_traits<I>::value_type>, char8_t>
+  constexpr product_instance_id_notification& pid(I first, S last) {
+    return this->zero_fill(
+        ::midi2::ump::details::data_helper<product_instance_id_notification, 8U>::data(*this, first, last));
+  }
+
 private:
+  /// Sets the ID bytes from position \p index to the end of the message to zero.
+  /// \param index  The index of the first ID byte to be set to zero.
+  /// \returns *this
+  constexpr product_instance_id_notification& zero_fill(std::size_t const index) noexcept {
+    for (auto pos = index, limit = this->max_size(); pos < limit; ++pos) {
+      this->pid(pos, u8'\0');
+    }
+    return *this;
+  }
+
   friend struct ::std::tuple_size<product_instance_id_notification>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
   template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
@@ -6142,6 +6770,12 @@ private:
 MIDI2_UMP_TUPLE(stream, product_instance_id_notification)
 // Define the span constructor for stream/product_instance_id_notification
 MIDI2_SPAN_CTOR(stream, product_instance_id_notification)
+
+static_assert(std::random_access_iterator<midi2::ump::stream::product_instance_id_notification::iterator>,
+              "product_instance_id_notification::iterator should meet the requirements of std::random_access_iterator");
+static_assert(
+    std::random_access_iterator<midi2::ump::stream::product_instance_id_notification::const_iterator>,
+    "product_instance_id_notification::const_iterator should meet the requirements of std::random_access_iterator");
 
 // 7.1.6 Selecting a MIDI Protocol and Jitter Reduction Timestamps for a UMP Stream
 // 7.1.6.1 Steps to Select Protocol and Jitter Reduction Timestamps
@@ -6629,6 +7263,19 @@ public:
   /// \param v  The value to be assigned to the word3::value3 field.
   /// \returns *this
   MIDI2_UMP_GETTER_SETTER(word3, value3, ump::stream::function_block_discovery)
+
+  /// The Filter bitmap is used by the requesting Device to specify the information to be retrieved.
+  enum class filter_mask : std::uint8_t {
+    info = 1U << 0U,  ///< Requesting a Function Block Info Notification
+    name = 1U << 1U,  ///< Requesting a Function Block Name Notification
+  };
+
+  /// \param bitmap  The filter_mask to be tested
+  /// \returns true if the message's filter mark specified the field given by \p bitmap
+  [[nodiscard]] constexpr bool filter_requests(filter_mask const bitmap) const noexcept {
+    return (static_cast<std::byte>(this->filter()) & static_cast<std::byte>(std::to_underlying(bitmap))) !=
+           std::byte{0U};
+  }
 
 private:
   friend struct ::std::tuple_size<function_block_discovery>;
@@ -7120,7 +7767,163 @@ public:
   /// \returns *this
   MIDI2_UMP_GETTER_SETTER(word3, name12, ump::stream::function_block_name_notification)
 
+  /// The type of the name bytes held by the message: UTF-8 code units.
+  using value_type = char8_t;
+  /// An unsigned integer type used to represent sizes and indices.
+  using size_type = std::size_t;
+  /// A signed integer type used to represent the distance between two iterators.
+  using difference_type = std::ptrdiff_t;
+  /// A random-access iterator over the name bytes of the message.
+  using iterator = ::midi2::ump::details::iterator_base<function_block_name_notification>;
+  /// A random-access iterator over the name bytes of a const message.
+  using const_iterator = ::midi2::ump::details::iterator_base<function_block_name_notification const>;
+
+  /// \returns An iterator referring to the first name byte.
+  [[nodiscard]] constexpr auto begin() noexcept { return iterator{*this, 0}; }
+  /// \returns A const iterator referring to the first name byte.
+  [[nodiscard]] constexpr auto begin() const noexcept { return const_iterator{*this, 0}; }
+  /// \returns A const iterator referring to the first name byte.
+  [[nodiscard]] constexpr auto cbegin() const noexcept { return const_iterator{*this, 0}; }
+
+  /// \returns An iterator referring to the position after the last name byte.
+  [[nodiscard]] constexpr auto end() noexcept { return iterator{*this, this->size()}; }
+  /// \returns A const iterator referring to the position after the last name byte.
+  [[nodiscard]] constexpr auto end() const noexcept { return const_iterator{*this, this->size()}; }
+  /// \returns A const iterator referring to the position after the last name byte.
+  [[nodiscard]] constexpr auto cend() const noexcept { return const_iterator{*this, this->size()}; }
+
+  /// \returns The maximum number of name bytes that the message can hold.
+  // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+  [[nodiscard]] constexpr size_type max_size() const noexcept { return 13U; }
+  /// Counts the name bytes in the message. The name ends at the first zero byte, or after max_size() bytes if there is
+  ///   no zero byte.
+  /// \returns The number of name bytes held by the message.
+  [[nodiscard]] constexpr size_type size() const noexcept {
+    auto index = size_type{0};
+    while (index < this->max_size() && this->name(index) != u8'\0') {
+      ++index;
+    }
+    return index;
+  }
+  /// \returns True if the message contains no name bytes, false otherwise.
+  [[nodiscard]] constexpr bool empty() const noexcept { return this->name(0) == u8'\0'; }
+
+#if defined(__cpp_explicit_this_parameter) && __cpp_explicit_this_parameter >= 202110L
+  /// Provides access to the name byte at position \p idx.
+  /// \param self  The message object.
+  /// \param idx  The index of the name byte to be accessed. Must be less than max_size().
+  /// \returns A proxy object which can be used to read or assign the name byte.
+  constexpr decltype(auto) operator[](this auto& self, std::size_t idx) noexcept {
+    return midi2::ump::details::array_subscript_proxy<std::remove_reference_t<decltype(self)>>{self, idx};
+  }
+#else
+  /// Provides access to the name byte at position \p idx.
+  /// \param idx  The index of the name byte to be accessed. Must be less than max_size().
+  /// \returns A proxy object which can be used to read or assign the name byte.
+  constexpr decltype(auto) operator[](std::size_t idx) noexcept {
+    return midi2::ump::details::array_subscript_proxy<function_block_name_notification>{*this, idx};
+  }
+  /// Provides read-only access to the name byte at position \p idx.
+  /// \param idx  The index of the name byte to be accessed. Must be less than max_size().
+  /// \returns A proxy object which can be used to read the name byte.
+  constexpr decltype(auto) operator[](std::size_t idx) const noexcept {
+    return midi2::ump::details::array_subscript_proxy<function_block_name_notification const>{*this, idx};
+  }
+#endif
+
+  /// Sets the name byte at position \p index.
+  /// \param index  The index of the name byte to be set. Must be less than max_size().
+  /// \param v  The value to be stored.
+  /// \returns *this
+  constexpr function_block_name_notification& name(std::size_t const index, value_type const v) noexcept {
+    switch (index) {
+    case 0: this->name0(v); break;
+    case 1: this->name1(v); break;
+    case 2: this->name2(v); break;
+    case 3: this->name3(v); break;
+    case 4: this->name4(v); break;
+    case 5: this->name5(v); break;
+    case 6: this->name6(v); break;
+    case 7: this->name7(v); break;
+    case 8: this->name8(v); break;
+    case 9: this->name9(v); break;
+    case 10: this->name10(v); break;
+    case 11: this->name11(v); break;
+    case 12: this->name12(v); break;
+    default: assert(false && "Index out of range"); break; // LCOV_EXCL_LINE:
+    }
+    return *this;
+  }
+  /// Returns the name byte at position \p index.
+  /// \param index  The index of the name byte to be returned. Must be less than max_size().
+  /// \returns The name byte at position \p index.
+  [[nodiscard]] constexpr value_type name(std::size_t const index) const noexcept {
+    switch (index) {
+    case 0: return this->name0();
+    case 1: return this->name1();
+    case 2: return this->name2();
+    case 3: return this->name3();
+    case 4: return this->name4();
+    case 5: return this->name5();
+    case 6: return this->name6();
+    case 7: return this->name7();
+    case 8: return this->name8();
+    case 9: return this->name9();
+    case 10: return this->name10();
+    case 11: return this->name11();
+    case 12: return this->name12();
+    default: assert(false && "Index out of range"); return 0; // LCOV_EXCL_LINE:
+    }
+  }
+
+  /// Copies name bytes from an initializer list into the message. Any unused bytes are set to zero.
+  /// \tparam T  An integral type which converts to char8_t.
+  /// \param vs  The name bytes to be copied. At most max_size() values are copied.
+  /// \returns *this
+  template <std::integral T>
+    requires std::is_convertible_v<T, char8_t>
+  constexpr function_block_name_notification& name(std::initializer_list<T> vs) {
+    return this->zero_fill(::midi2::ump::details::data_helper<function_block_name_notification, 8U>::data(*this, vs));
+  }
+
+  /// Copies name bytes from a range into the message. Any unused bytes are set to zero.
+  /// \tparam Range  An input range whose elements convert to char8_t once \p Proj has been applied.
+  /// \tparam Proj  The type of the projection applied to each element of the range.
+  /// \param range  The name bytes to be copied. At most max_size() values are copied.
+  /// \param proj  A projection applied to each element of the range.
+  /// \returns *this
+  template <std::ranges::input_range Range, typename Proj = std::identity>
+    requires std::is_convertible_v<::midi2::ump::details::projected_value_t<Range, Proj>, char8_t>
+  constexpr function_block_name_notification& name(Range&& range, Proj proj = {}) {
+    return this->zero_fill(::midi2::ump::details::data_helper<function_block_name_notification, 8U>::data(
+        *this, std::forward<Range>(range), proj));
+  }
+
+  /// Copies name bytes from the iterator range [\p first, \p last) into the message. Any unused bytes are set to
+  ///   zero.
+  /// \tparam I  An input iterator type whose value type converts to char8_t.
+  /// \tparam S  A sentinel type for \p I.
+  /// \param first  The beginning of the range of name bytes to be copied.
+  /// \param last  The end of the range of name bytes to be copied.
+  /// \returns *this
+  template <std::input_iterator I, std::sentinel_for<I> S>
+    requires std::is_convertible_v<std::remove_cvref_t<typename std::iterator_traits<I>::value_type>, char8_t>
+  constexpr function_block_name_notification& name(I first, S last) {
+    return this->zero_fill(
+        ::midi2::ump::details::data_helper<function_block_name_notification, 8U>::data(*this, first, last));
+  }
+
 private:
+  /// Sets the name bytes from position \p index to the end of the message to zero.
+  /// \param index  The index of the first name byte to be set to zero.
+  /// \returns *this
+  constexpr function_block_name_notification& zero_fill(std::size_t const index) noexcept {
+    for (auto pos = index, limit = this->max_size(); pos < limit; ++pos) {
+      this->name(pos, u8'\0');
+    }
+    return *this;
+  }
+
   friend struct ::std::tuple_size<function_block_name_notification>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
   template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
@@ -7137,6 +7940,12 @@ private:
 MIDI2_UMP_TUPLE(stream, function_block_name_notification)
 // Define the span constructor for stream/function_block_name_notification
 MIDI2_SPAN_CTOR(stream, function_block_name_notification)
+
+static_assert(std::random_access_iterator<midi2::ump::stream::function_block_name_notification::iterator>,
+              "function_block_name_notification::iterator should meet the requirements of std::random_access_iterator");
+static_assert(
+    std::random_access_iterator<midi2::ump::stream::function_block_name_notification::const_iterator>,
+    "function_block_name_notification::const_iterator should meet the requirements of std::random_access_iterator");
 
 // 7.1.10 Start of Clip Message
 /// \brief The Start of Clip message (section 7.1.10).
@@ -8106,10 +8915,21 @@ enum class sharps_flats : std::int8_t { MIDI2_SHARPS_FLATS };
 #undef MIDI2_X
 }
 
+/// \brief Returns true if the argument is a valid value for the tonic sharps/flats field of a set_chord_name message.
+///
+/// The tonic may be double sharp, sharp, natural, flat, or double flat (2 to -2). Unlike the bass sharps/flats field,
+/// the value -8 (sharps_flats::chord_tonic) is reserved (M2-104 section 7.5.8, table 13).
+///
+/// \param v  A value to be checked.
+/// \returns True if the argument is a valid tonic sharps/flats value, false otherwise.
+[[nodiscard]] constexpr bool valid_tonic_sharps_flats(std::underlying_type_t<sharps_flats> const v) noexcept {
+  return valid_sharps_flats(v) && v != std::to_underlying(sharps_flats::chord_tonic);
+}
+
 /// \brief Returns true if the argument is a valid value for the sharps/flats field of a set_key_signature message.
 ///
-/// Unlike the sharps/flats fields of a set_chord_name message, which are limited to the members of the sharps_flats
-/// enumeration, a key signature may have up to 7 sharps (1 to 7) or up to 7 flats (-1 to -7). A value of 0 means no
+/// Unlike the sharps/flats fields of a set_chord_name message, which are limited to -2 to 2 (and, for the bass note
+/// only, -8), a key signature may have up to 7 sharps (1 to 7) or up to 7 flats (-1 to -7). A value of 0 means no
 /// sharps or flats and -8 means unknown or non-standard.
 ///
 /// \param v  A value to be checked.
@@ -8521,12 +9341,13 @@ public:
     /// Checks that the fields of this message word are valid.
     /// \returns True if the message word is valid, false otherwise.
     [[nodiscard]] constexpr bool check() const noexcept {
-      return valid_sharps_flats(get_signed<tonic_sharps_flats>()) && valid_note(get_signed<chord_tonic>()) &&
+      return valid_tonic_sharps_flats(get_signed<tonic_sharps_flats>()) && valid_note(get_signed<chord_tonic>()) &&
              valid_chord_type(get<chord_type>());
     }
 
     /// Defines the bit position of the tonic sharps/flats field. This is a 4-bit two's complement value: 2 double
-    /// sharp, 1 sharp, 0 natural, -1 flat, -2 double flat. See midi2::ump::flex_data::sharps_flats.
+    /// sharp, 1 sharp, 0 natural, -1 flat, -2 double flat. Other values, including -8, are reserved. See
+    /// midi2::ump::flex_data::sharps_flats.
     using tonic_sharps_flats = adt::bit_range<28, 4>;
     /// Defines the bit position of the chord tonic note field. See midi2::ump::flex_data::note. note::unknown is used
     /// for "no chord".
@@ -9202,7 +10023,7 @@ public:
     case 9: this->data9(v); break;
     case 10: this->data10(v); break;
     case 11: this->data11(v); break;
-    default: assert(false && "Index out of range"); break;
+    default: assert(false && "Index out of range"); break; // LCOV_EXCL_LINE:
     }
     return *this;
   }
@@ -9223,7 +10044,7 @@ public:
     case 9: return this->data9();
     case 10: return this->data10();
     case 11: return this->data11();
-    default: assert(false && "Index out of range"); return 0;
+    default: assert(false && "Index out of range"); return 0; // LCOV_EXCL_LINE:
     }
   }
 
@@ -9241,13 +10062,13 @@ public:
   }
 
   /// Copies characters from a range into the message. Any unused bytes are set to zero.
-  /// \tparam Range  An input range whose elements are integral values.
+  /// \tparam Range  An input range whose elements convert to char8_t once \p Proj has been applied.
   /// \tparam Proj  The type of the projection applied to each element of the range.
   /// \param range  The characters to be copied. At most max_size() values are copied.
   /// \param proj  A projection applied to each element of the range.
   /// \returns *this
   template <std::ranges::input_range Range, typename Proj = std::identity>
-    requires std::is_convertible_v<std::remove_cvref_t<std::ranges::range_value_t<Range>>, char8_t>
+    requires std::is_convertible_v<::midi2::ump::details::projected_value_t<Range, Proj>, char8_t>
   constexpr text_common& data(Range&& range, Proj proj = {}) {
     auto const index = details::data_helper<text_common, 8U>::data(*this, std::forward<Range>(range), proj);
     auto const begin = this->begin();
@@ -9714,7 +10535,7 @@ public:
     case 10: this->data10(v); break;
     case 11: this->data11(v); break;
     case 12: this->data12(v); break;
-    default: assert(false && "Index out of range"); break;
+    default: assert(false && "Index out of range"); break; // LCOV_EXCL_LINE:
     }
     return *this;
   }
@@ -9736,7 +10557,7 @@ public:
     case 10: return this->data10();
     case 11: return this->data11();
     case 12: return this->data12();
-    default: assert(false && "Index out of range"); return 0;
+    default: assert(false && "Index out of range"); return 0; // LCOV_EXCL_LINE: unreachable
     }
   }
 
@@ -9754,13 +10575,13 @@ public:
 
   /// Copies data bytes from a range into the message. The number_of_bytes field is set to the number of values
   ///   copied plus one for the stream ID.
-  /// \tparam Range  An input range whose elements are integral values.
+  /// \tparam Range  An input range whose elements are integral values once \p Proj has been applied.
   /// \tparam Proj  The type of the projection applied to each element of the range.
   /// \param range  The data bytes to be copied. At most max_size() values are copied.
   /// \param proj  A projection applied to each element of the range.
   /// \returns *this
   template <std::ranges::input_range Range, typename Proj = std::identity>
-    requires std::is_integral_v<std::remove_cvref_t<std::ranges::range_value_t<Range>>>
+    requires std::is_integral_v<::midi2::ump::details::projected_value_t<Range, Proj>>
   constexpr sysex8& data(Range&& range, Proj proj = {}) {
     auto const index = ::midi2::ump::details::data_helper<sysex8, 8U>::data(*this, std::forward<Range>(range), proj);
     return this->number_of_bytes(static_cast<word0::number_of_bytes::uinteger>(index + 1U));

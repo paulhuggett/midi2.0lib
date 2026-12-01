@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <utility>
 
 #include "midi2/adt/fifo.hpp"
 #include "midi2/translator.hpp"
@@ -48,6 +49,21 @@ public:
     assert(group <= 0b1111);
     context_.group = group;
   }
+  /// \brief Constructs a translator with the same state as \p other.
+  /// \param other  The translator to be copied.
+  constexpr ump_to_midi2(ump_to_midi2 const& other) : context_{other.context_}, p_{other.p_} { this->attach_context(); }
+  /// \brief Constructs a translator by moving the state of \p other.
+  /// \param other  The translator whose state is to be moved.
+  constexpr ump_to_midi2(ump_to_midi2&& other) noexcept : context_{std::move(other.context_)}, p_{other.p_} {
+    this->attach_context();
+  }
+  /// \brief Destroys the translator.
+  constexpr ~ump_to_midi2() noexcept = default;
+
+  /// Translators cannot be assigned.
+  ump_to_midi2& operator=(ump_to_midi2 const&) = delete;
+  /// Translators cannot be assigned.
+  ump_to_midi2& operator=(ump_to_midi2&&) noexcept = delete;
 
   /// \brief Checks if the output is empty
   /// \return True if the output FIFO is empty, false otherwise.
@@ -67,7 +83,23 @@ public:
 
   /// \brief Restores the translator to its original state.
   /// Any in-flight messages are lost.
-  constexpr void reset() { context_.reset(); }
+  constexpr void reset() {
+    context_.reset();
+    p_.reset();
+  }
+
+  /// \brief Sends any RPN/NRPN value held for a group and channel.
+  ///
+  /// A MIDI 1.0 Data Entry MSB (CC 6) is held until a Data Entry LSB (CC 38), another Data Entry MSB, or a parameter
+  /// number controller (CC 98-101) shows that the RPN/NRPN is complete (M2-104 section D.3.3). Some MIDI 1.0 devices
+  /// never send the LSB, so the last value in a sequence may otherwise wait indefinitely. Call this function (for
+  /// example, after a short timeout) to send it. Nothing is sent if no value is held.
+  ///
+  /// As with push(), the output should be drained before calling this function. At most one message is produced.
+  ///
+  /// \param group  The UMP group (0-15).
+  /// \param channel  The channel (0-15).
+  void flush(std::uint8_t group, std::uint8_t channel);
 
 private:
   /// \brief The translator state which is shared with the message handlers.
@@ -135,7 +167,8 @@ private:
 
     /// Represents the status of registered (RPN) or non-registered/assignable (NRPN) parameters
     struct parameter_number {
-      bool pn_is_rpn = false;                 ///< Is this nrpn or rpn?
+      std::uint8_t pn_is_rpn : 1 = false;      ///< Is this nrpn or rpn?
+      std::uint8_t value_pending : 1 = false;  ///< True if a Data Entry MSB value is held but not yet sent.
       std::uint8_t pn_msb_valid : 1 = false;  ///< True if a parameter number MSB has been received.
       std::uint8_t pn_msb : 7 = 0;            ///< Set by nrpn_msb/rpn_msb
       std::uint8_t pn_lsb_valid : 1 = false;  ///< True if a parameter number LSB has been received.
@@ -160,6 +193,8 @@ private:
       }
       /// \brief Forgets the selected parameter number and any Data Entry MSB value received for it.
       constexpr void reset() noexcept {
+        pn_is_rpn = false;
+        value_pending = false;
         pn_msb_valid = false;
         pn_msb = 0;
         pn_lsb_valid = false;
@@ -167,14 +202,21 @@ private:
         value_msb_valid = false;
         value_msb = 0;
       }
-      /// \brief Records the Data Entry MSB value.
+      /// \brief Records the Data Entry MSB value. The value is held until the RPN/NRPN is complete.
       /// \param value  The 7-bit Data Entry MSB value.
       constexpr void set_value_msb(std::uint8_t const value) noexcept {
         assert(value < 0x80);
         value_msb = value;
         value_msb_valid = true;
+        value_pending = true;
+      }
+      /// \brief Returns true if a parameter number and Data Entry MSB value have been received.
+      /// \returns True if a parameter number and Data Entry MSB value have been received.
+      [[nodiscard]] constexpr bool is_complete() const noexcept {
+        return pn_msb_valid != 0U && pn_lsb_valid != 0U && value_msb_valid != 0U;
       }
     };
+    static_assert(sizeof(parameter_number) == 4);
 
     /// \brief The FIFO of translated 32-bit UMP words waiting to be consumed by pop().
     adt::fifo<std::uint32_t, 4> output;
@@ -197,7 +239,8 @@ private:
     /// \brief Utility messages go straight through.
     struct utility {
       /// \brief Discards a NOOP message.
-      static constexpr void noop(context const* const) { /* Just consume NOOP messages */
+      static constexpr void noop(context const* const) {
+        // Just consume NOOP messages
       }
       /// \brief Passes a JR Clock message (M2-104 section 7.2.2.1) through to the output unchanged.
       /// \param ctxt  The translator context.
@@ -221,7 +264,8 @@ private:
         ctxt->push(in);
       }
       /// \brief Discards a message whose message type or status is reserved or not recognized.
-      static constexpr void unknown(context const*, std::span<std::uint32_t>) { /* Just drop bad messages */
+      static constexpr void unknown(context const*, std::span<std::uint32_t>) { // LCOV_EXCL_LINE
+        // Just drop bad messages
       }
     };
     /// \brief System messages go straight through.
@@ -285,6 +329,10 @@ private:
       static void note_off(context* ctxt, ump::m1cvm::note_off const& in);
       /// \brief Translates a MIDI 1.0 Note On message (M2-104 section 7.3.2) to its MIDI 2.0 equivalent and pushes the
       /// result to the output.
+      ///
+      /// A Note On with a velocity of 0 is a Note Off, so it is translated to a MIDI 2.0 Note Off with a velocity of
+      /// 0x8000 (M2-104 section D.3.1).
+      ///
       /// \param ctxt  The translator context.
       /// \param in  The incoming message.
       static void note_on(context* ctxt, ump::m1cvm::note_on const& in);
@@ -314,15 +362,50 @@ private:
       /// \param in  The incoming message.
       static void pitch_bend(context* ctxt, ump::m1cvm::pitch_bend const& in);
 
+      /// \brief Sends the Data Entry MSB value held for an RPN/NRPN, if any, with an LSB of zero.
+      ///
+      /// The MIDI 1.0 Detailed Specification says that when the MSB of a controller is received, the receiver should
+      /// set its concept of the LSB to zero.
+      /// \param ctxt  The translator context.
+      /// \param c  The parameter number state for \p group and \p channel.
+      /// \param group  The UMP group.
+      /// \param channel  The channel.
+      static void flush_pending(ump_to_midi2::context* ctxt, struct context::parameter_number& c, std::uint8_t group,
+                                std::uint8_t channel);
+
     private:
+      /// \brief Says whether a parameter number controller is for an RPN or an NRPN.
+      enum class pn_kind : bool { nrpn, rpn };
+      /// \brief Says which half of a parameter number a controller carries.
+      enum class pn_half : bool { lsb, msb };
+
+      /// \brief Records one half of an RPN or NRPN parameter number (Control Change 101, 100, 99, or 98).
+      ///
+      /// Any held Data Entry value is sent first, because a parameter number controller ends the previous RPN/NRPN.
+      /// A change between RPN and NRPN forgets both halves of the old parameter number. A parameter number of 7F/7F
+      /// (the RPN or NRPN Null Function) deselects the parameter number, so later Data Entry produces no output.
+      /// \param ctxt  The translator context.
+      /// \param c  The parameter number state for \p group and \p channel.
+      /// \param group  The UMP group.
+      /// \param channel  The channel.
+      /// \param kind  Whether the controller is for an RPN or an NRPN.
+      /// \param half  Whether the controller carries the MSB or the LSB of the parameter number.
+      /// \param value  The 7-bit controller value.
+      static void select_parameter(ump_to_midi2::context* ctxt, struct context::parameter_number& c, std::uint8_t group,
+                                   std::uint8_t channel, pn_kind kind, pn_half half, std::uint8_t value);
+
+      // to_midi2_config has a data member called "context", and context has one called "parameter_number". MSVC
+      // parses member template declarations again once the class is complete, when the unqualified names would
+      // find those data members, so the types are named as ump_to_midi2::context and struct ...::parameter_number.
       template <typename T>
-      static void pn_control_message(struct context* const ctxt, struct context::parameter_number const& c,
+      static void pn_control_message(ump_to_midi2::context* const ctxt, struct context::parameter_number const& c,
                                      std::uint8_t const group, std::uint8_t const channel, std::uint8_t const value) {
         auto const out = T{}.group(group).channel(channel).bank(c.pn_msb).index(c.pn_lsb).value(
-            mcm_scale<14, 32>(static_cast<std::uint16_t>((static_cast<std::uint16_t>(c.value_msb) << 7) | value)));
+            mcm_scale<14, 32>(static_cast<std::uint16_t>((static_cast<std::uint16_t>(c.value_msb) << 7U) | value)));
         ctxt->push(out);
       }
     };
+
     /// \brief Data 64-bit messages go straight through.
     struct data64 {
       /// \brief Passes a System Exclusive (7-bit) Complete in One UMP message (M2-104 section 7.7) through to the
@@ -602,6 +685,12 @@ private:
     [[no_unique_address]] struct stream stream{};    ///< Handlers for UMP stream messages.
     [[no_unique_address]] struct flex_data flex{};   ///< Handlers for flex data messages.
   };
+
+  /// \brief Points the dispatcher's configuration at this translator's context.
+  ///
+  /// The dispatcher's configuration holds a pointer to context_. A copied or moved dispatcher still points at the
+  /// context of the translator from which it came, so it must be re-attached to this one.
+  constexpr void attach_context() noexcept { p_.config().context = &context_; }
 
   context context_;
   ump_dispatcher<to_midi2_config> p_{to_midi2_config{.context = &context_}};

@@ -63,7 +63,7 @@ public:
   void push(input_type b) noexcept;
 
   /// \brief Restore the translator to its original state.
-  /// Any in-flight messages are lost.
+  /// Any in-flight messages are lost. The group number, set by the constructor or by set_group(), is unchanged.
   void reset() noexcept;
 
 private:
@@ -98,6 +98,8 @@ private:
 
   template <ump::mt::data64 T> void push_sysex7() noexcept;
   void sysex_data_byte(std::byte b) noexcept;
+  /// Cancels running status if the message just completed was a System Common message.
+  void end_system_common() noexcept;
 };
 
 static_assert(translator<std::byte, std::uint32_t, to_ump>);

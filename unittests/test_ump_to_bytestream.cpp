@@ -15,6 +15,8 @@
 #include <array>
 #include <cstdint>
 #include <ranges>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 // Google test
@@ -415,6 +417,158 @@ TEST(UMPToBytestream, RealTimeKeepsRunningStatus) {
             midi2::ump::m1cvm::note_on{}.channel(channel).note(62).velocity(101));
   EXPECT_THAT(convert(input), ElementsAre(midi2::to_byte(note_on) | std::byte{channel}, std::byte{60}, std::byte{100},
                                           midi2::to_byte(timing_clock), std::byte{62}, std::byte{101}));
+}
+
+// UMPs addressed to different groups may be interleaved (M2-104 section 2.1.2), but a MIDI 1.0 bytestream can carry
+// only one System Exclusive message at a time. Once a SysEx7 message from one group has started, SysEx7 messages from
+// other groups are discarded until it ends.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, SysexFromAnotherGroupIsDiscarded) {
+  using namespace midi2::ump::data64;
+  auto const input =
+      words(sysex7_start{}.group(0).number_of_bytes(2).data0(0x01).data1(0x02),
+            sysex7_start{}.group(1).number_of_bytes(2).data0(0x03).data1(0x04),
+            sysex7_end{}.group(0).number_of_bytes(1).data0(0x05), sysex7_end{}.group(1).number_of_bytes(1).data0(0x06));
+  EXPECT_THAT(convert(input),
+              ElementsAre(std::byte{0xF0}, std::byte{0x01}, std::byte{0x02}, std::byte{0x05}, std::byte{0xF7}));
+}
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, SysexInOneFromAnotherGroupIsDiscarded) {
+  using namespace midi2::ump::data64;
+  auto const input = words(sysex7_start{}.group(0).number_of_bytes(2).data0(0x01).data1(0x02),
+                           sysex7_in_1{}.group(1).number_of_bytes(1).data0(0x03),
+                           sysex7_end{}.group(0).number_of_bytes(1).data0(0x05));
+  EXPECT_THAT(convert(input),
+              ElementsAre(std::byte{0xF0}, std::byte{0x01}, std::byte{0x02}, std::byte{0x05}, std::byte{0xF7}));
+}
+// Once the System Exclusive message in progress has ended, a message from another group can start.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, SysexFromAnotherGroupAfterEndIsPassed) {
+  using namespace midi2::ump::data64;
+  auto const input = words(
+      sysex7_start{}.group(0).number_of_bytes(1).data0(0x01), sysex7_end{}.group(0).number_of_bytes(1).data0(0x02),
+      sysex7_start{}.group(1).number_of_bytes(1).data0(0x03), sysex7_end{}.group(1).number_of_bytes(1).data0(0x04));
+  EXPECT_THAT(convert(input), ElementsAre(std::byte{0xF0}, std::byte{0x01}, std::byte{0x02}, std::byte{0xF7},
+                                          std::byte{0xF0}, std::byte{0x03}, std::byte{0x04}, std::byte{0xF7}));
+}
+// A channel message from another group ends the System Exclusive message in progress with 0xF7. The rest of that
+// message is discarded.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, ChannelMessageFromAnotherGroupEndsSysex) {
+  using namespace midi2::ump::data64;
+  auto const input = words(sysex7_start{}.group(0).number_of_bytes(2).data0(0x01).data1(0x02),
+                           midi2::ump::m1cvm::note_on{}.group(1).channel(0).note(60).velocity(100),
+                           sysex7_continue{}.group(0).number_of_bytes(1).data0(0x04),
+                           sysex7_end{}.group(0).number_of_bytes(1).data0(0x05));
+  EXPECT_THAT(convert(input), ElementsAre(std::byte{0xF0}, std::byte{0x01}, std::byte{0x02}, std::byte{0xF7},
+                                          midi2::to_byte(note_on), std::byte{60}, std::byte{100}));
+}
+// A System Real Time message may appear inside a System Exclusive message, so it doesn't end it.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, RealTimeFromAnotherGroupDoesNotEndSysex) {
+  using namespace midi2::ump::data64;
+  auto const input =
+      words(sysex7_start{}.group(0).number_of_bytes(2).data0(0x01).data1(0x02),
+            midi2::ump::system::timing_clock{}.group(1), sysex7_end{}.group(0).number_of_bytes(1).data0(0x05));
+  EXPECT_THAT(convert(input), ElementsAre(std::byte{0xF0}, std::byte{0x01}, std::byte{0x02},
+                                          midi2::to_byte(timing_clock), std::byte{0x05}, std::byte{0xF7}));
+}
+// A message from a group that is filtered out doesn't reach the output, so it doesn't end the System Exclusive message.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, FilteredGroupDoesNotEndSysex) {
+  using namespace midi2::ump::data64;
+  auto const input = words(sysex7_start{}.group(0).number_of_bytes(2).data0(0x01).data1(0x02),
+                           midi2::ump::m1cvm::note_on{}.group(1).channel(0).note(60).velocity(100),
+                           sysex7_end{}.group(0).number_of_bytes(1).data0(0x05));
+  EXPECT_THAT(convert(input, std::uint16_t{1U << 0}),
+              ElementsAre(std::byte{0xF0}, std::byte{0x01}, std::byte{0x02}, std::byte{0x05}, std::byte{0xF7}));
+}
+
+/// Pops all of the bytes that are waiting in a translator's output.
+std::vector<std::byte> drain(midi2::bytestream::to_bytestream& t) {
+  std::vector<std::byte> output;
+  while (!t.empty()) {
+    output.push_back(t.pop());
+  }
+  return output;
+}
+/// Pushes each of the given words to a translator.
+void push_all(midi2::bytestream::to_bytestream& t, std::vector<std::uint32_t> const& input) {
+  for (auto const w : input) {
+    t.push(w);
+  }
+}
+
+static_assert(std::is_copy_constructible_v<midi2::bytestream::to_bytestream>);
+static_assert(std::is_nothrow_move_constructible_v<midi2::bytestream::to_bytestream>);
+static_assert(!std::is_copy_assignable_v<midi2::bytestream::to_bytestream>);
+static_assert(!std::is_move_assignable_v<midi2::bytestream::to_bytestream>);
+
+// A copy of a translator has its own output and state. Messages pushed to the copy must not appear in the output of the
+// original (or vice versa).
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, CopyConstructHasIndependentOutput) {
+  constexpr auto channel = 3U;
+  constexpr auto status = midi2::to_byte(note_on) | std::byte{channel};
+  midi2::bytestream::to_bytestream original;
+  push_all(original, words(midi2::ump::m1cvm::note_on{}.channel(channel).note(60).velocity(100)));
+
+  midi2::bytestream::to_bytestream copy{original};  // NOLINT(performance-unnecessary-copy-initialization)
+  EXPECT_FALSE(copy.empty());
+  EXPECT_THAT(drain(copy), ElementsAre(status, std::byte{60}, std::byte{100}));
+  EXPECT_THAT(drain(original), ElementsAre(status, std::byte{60}, std::byte{100}));
+
+  // The copy has the original's running status.
+  push_all(copy, words(midi2::ump::m1cvm::note_on{}.channel(channel).note(62).velocity(101)));
+  EXPECT_TRUE(original.empty());
+  EXPECT_THAT(drain(copy), ElementsAre(std::byte{62}, std::byte{101}));
+
+  push_all(original, words(midi2::ump::system::tune_request{}));
+  EXPECT_TRUE(copy.empty());
+  EXPECT_THAT(drain(original), ElementsAre(midi2::to_byte(tune_request)));
+}
+// A copy made part way through a multi-word message completes that message independently of the original.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, CopyConstructMidMessage) {
+  auto const input = words(midi2::ump::data64::sysex7_in_1{}.number_of_bytes(2).data0(0x7D).data1(0x01));
+  ASSERT_EQ(input.size(), 2U);
+  midi2::bytestream::to_bytestream original;
+  original.push(input[0]);
+  midi2::bytestream::to_bytestream copy{original};  // NOLINT(performance-unnecessary-copy-initialization)
+  copy.push(input[1]);
+  EXPECT_TRUE(original.empty());
+  EXPECT_THAT(drain(copy), ElementsAre(std::byte{0xF0}, std::byte{0x7D}, std::byte{0x01}, std::byte{0xF7}));
+  original.push(input[1]);
+  EXPECT_THAT(drain(original), ElementsAre(std::byte{0xF0}, std::byte{0x7D}, std::byte{0x01}, std::byte{0xF7}));
+}
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, MoveConstruct) {
+  midi2::bytestream::to_bytestream original;
+  push_all(original, words(midi2::ump::system::tune_request{}));
+  midi2::bytestream::to_bytestream moved{std::move(original)};
+  EXPECT_THAT(drain(moved), ElementsAre(midi2::to_byte(tune_request)));
+  push_all(moved, words(midi2::ump::system::tune_request{}));
+  EXPECT_THAT(drain(moved), ElementsAre(midi2::to_byte(tune_request)));
+}
+// reset() discards a partly received multi-word message, so it can't corrupt the next input.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, ResetDiscardsPartialMessage) {
+  midi2::bytestream::to_bytestream ump2bs;
+  ump2bs.push(std::uint32_t{0x30167E7F});  // The first word of a two-word SysEx7 packet.
+  ump2bs.reset();
+  ump2bs.push(std::uint32_t{0x20903C40});  // A MIDI 1.0 Note On.
+  EXPECT_THAT(drain(ump2bs), ElementsAre(midi2::to_byte(note_on), std::byte{0x3C}, std::byte{0x40}));
+}
+// reset() forgets the System Exclusive message in progress, so a message from another group can then start.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, ResetForgetsSysexInProgress) {
+  using namespace midi2::ump::data64;
+  midi2::bytestream::to_bytestream ump2bs;
+  push_all(ump2bs, words(sysex7_start{}.group(0).number_of_bytes(1).data0(0x01)));
+  ump2bs.reset();
+  push_all(ump2bs, words(sysex7_start{}.group(1).number_of_bytes(1).data0(0x03),
+                         sysex7_end{}.group(1).number_of_bytes(1).data0(0x04)));
+  EXPECT_THAT(drain(ump2bs), ElementsAre(std::byte{0xF0}, std::byte{0x03}, std::byte{0x04}, std::byte{0xF7}));
 }
 
 }  // end anonymous namespace

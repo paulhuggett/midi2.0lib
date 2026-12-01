@@ -20,9 +20,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <ostream>
 #include <ranges>
 #include <span>
+#include <vector>
 
 // google mock/test/fuzz
 #include <gmock/gmock.h>
@@ -765,6 +767,15 @@ TEST_F(CICreateMessage, ProfileEnabled) {
 // NOLINTNEXTLINE(google-build-using-namespace)
 using namespace std::string_view_literals;
 
+namespace {
+
+/// \returns The bytes of \p s, as used for Property Exchange property data.
+[[nodiscard]] std::span<std::byte const> bytes(std::string_view const s) noexcept {
+  return std::as_bytes(std::span{s});
+}
+
+}  // end anonymous namespace
+
 TEST_F(CICreateMessage, PropertyExchangeGetPropertyData) {
   constexpr auto destination = 0x0F_b;
 
@@ -871,7 +882,7 @@ TEST_F(CICreateMessage, PropertyExchangeGetPropertyDataReply) {
       .remote_muid = from_le7(sender_muid_),
       .local_muid = from_le7(destination_muid_),
   };
-  constexpr midi2::ci::property_exchange::get_reply get_reply{
+  midi2::ci::property_exchange::get_reply const get_reply{
       .chunk =
           midi2::ci::property_exchange::chunk_info{
               .number_of_chunks = from_le7(total_chunks),
@@ -879,7 +890,7 @@ TEST_F(CICreateMessage, PropertyExchangeGetPropertyDataReply) {
           },
       .request = from_le7(request),
       .header = header,
-      .data = data,
+      .data = bytes(data),
   };
   EXPECT_THAT(make_message(hdr, get_reply), testing::ElementsAreArray(expected));
 }
@@ -932,7 +943,7 @@ TEST_F(CICreateMessage, PropertyExchangeSetPropertyData) {
       .remote_muid = from_le7(sender_muid_),
       .local_muid = from_le7(destination_muid_),
   };
-  constexpr midi2::ci::property_exchange::set set{
+  midi2::ci::property_exchange::set const set{
       .chunk =
           midi2::ci::property_exchange::chunk_info{
               .number_of_chunks = from_le7(total_chunks),
@@ -940,7 +951,7 @@ TEST_F(CICreateMessage, PropertyExchangeSetPropertyData) {
           },
       .request = from_le7(request),
       .header = header,
-      .data = data,
+      .data = bytes(data),
   };
   EXPECT_THAT(make_message(hdr, set), testing::ElementsAreArray(expected));
 }
@@ -1049,7 +1060,7 @@ TEST_F(CICreateMessage, PropertyExchangeSubscription) {
       .remote_muid = from_le7(sender_muid_),
       .local_muid = from_le7(destination_muid_),
   };
-  constexpr midi2::ci::property_exchange::subscription subscription{
+  midi2::ci::property_exchange::subscription const subscription{
       .chunk =
           midi2::ci::property_exchange::chunk_info{
               .number_of_chunks = from_le7(total_chunks),
@@ -1057,7 +1068,7 @@ TEST_F(CICreateMessage, PropertyExchangeSubscription) {
           },
       .request = from_le7(request),
       .header = header,
-      .data = data,
+      .data = bytes(data),
   };
   EXPECT_THAT(make_message(hdr, subscription), testing::ElementsAreArray(expected));
 }
@@ -1106,7 +1117,7 @@ TEST_F(CICreateMessage, PropertyExchangeSubscriptionReply) {
       .remote_muid = from_le7(sender_muid_),
       .local_muid = from_le7(destination_muid_),
   };
-  constexpr midi2::ci::property_exchange::subscription_reply subscription_reply{
+  midi2::ci::property_exchange::subscription_reply const subscription_reply{
       .chunk =
           midi2::ci::property_exchange::chunk_info{
               .number_of_chunks = from_le7(total_chunks),
@@ -1114,7 +1125,7 @@ TEST_F(CICreateMessage, PropertyExchangeSubscriptionReply) {
           },
       .request = from_le7(request),
       .header = header,
-      .data = data,
+      .data = bytes(data),
   };
   EXPECT_THAT(make_message(hdr, subscription_reply), testing::ElementsAreArray(expected));
 }
@@ -1161,7 +1172,7 @@ TEST_F(CICreateMessage, PropertyExchangeNotify) {
       .remote_muid = from_le7(sender_muid_),
       .local_muid = from_le7(destination_muid_),
   };
-  constexpr midi2::ci::property_exchange::notify notify{
+  midi2::ci::property_exchange::notify const notify{
       .chunk =
           midi2::ci::property_exchange::chunk_info{
               .number_of_chunks = from_le7(total_chunks),
@@ -1169,7 +1180,7 @@ TEST_F(CICreateMessage, PropertyExchangeNotify) {
           },
       .request = from_le7(request),
       .header = header,
-      .data = data,
+      .data = bytes(data),
   };
   EXPECT_THAT(make_message(hdr, notify), testing::ElementsAreArray(expected));
 }
@@ -1348,5 +1359,30 @@ TEST_F(CICreateMessage, ProcessInquiryMidiMessageReportEnd) {
   EXPECT_THAT(make_message(hdr, midi2::ci::process_inquiry::midi_message_report_end{}),
               testing::ElementsAreArray(expected));
 }
+
+// ci_message
+static_assert(midi2::ci::ci_message<midi2::ci::discovery>);
+static_assert(midi2::ci::ci_message<midi2::ci::invalidate_muid>);
+static_assert(midi2::ci::ci_message<midi2::ci::endpoint_reply>);
+static_assert(midi2::ci::ci_message<midi2::ci::ack>);
+static_assert(midi2::ci::ci_message<midi2::ci::profile_configuration::inquiry_reply>);
+static_assert(midi2::ci::ci_message<midi2::ci::property_exchange::get_reply>);
+static_assert(midi2::ci::ci_message<midi2::ci::process_inquiry::midi_message_report_end>);
+static_assert(!midi2::ci::ci_message<int>);
+static_assert(!midi2::ci::ci_message<midi2::ci::header>, "The header is not a message");
+static_assert(!midi2::ci::ci_message<midi2::ci::packed::discovery_v1>, "A packed type is not a message");
+
+// The constraints on create_message().
+template <typename T>
+concept can_create = requires(std::back_insert_iterator<std::vector<std::byte>> out, midi2::ci::header const& hdr,
+                              T const& t) { midi2::ci::create_message(out, midi2::ci::trivial_sentinel{}, hdr, t); };
+static_assert(can_create<midi2::ci::discovery>, "A message with a fixed-size body");
+static_assert(can_create<midi2::ci::invalidate_muid>, "A message with a fixed-size body");
+static_assert(can_create<midi2::ci::nak>, "A message with its own overload and packed layouts");
+static_assert(can_create<midi2::ci::endpoint_reply>, "A message with its own overload");
+static_assert(can_create<midi2::ci::property_exchange::get_reply>, "A message with its own overload");
+static_assert(!can_create<int>);
+static_assert(!can_create<midi2::ci::header>, "The header is not a message");
+static_assert(!can_create<midi2::ci::packed::discovery_v1>, "A packed type is not a message");
 
 }  // end anonymous namespace

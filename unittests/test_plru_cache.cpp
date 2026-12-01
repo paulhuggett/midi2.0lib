@@ -12,8 +12,12 @@
 // Standard Library
 #include <array>
 #include <cstdint>
+#include <iterator>
+#include <memory>
+#include <string>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 // Google Test/Mock
@@ -219,10 +223,134 @@ TEST(PlruCache, Key2x8Uint16) {
   EXPECT_EQ(std::size(cache), 1U);
 }
 
+TEST(PlruCache, EraseAbsent) {
+  plru_cache<unsigned, int, 2, 4> cache;
+  EXPECT_EQ(cache.erase(3U), 0U);
+  cache.access(2U, [](unsigned, std::size_t) { return 2; });
+  // Key 4 is in the same set as key 2; key 3 is in a different set.
+  EXPECT_EQ(cache.erase(4U), 0U);
+  EXPECT_EQ(cache.erase(3U), 0U);
+  EXPECT_EQ(cache.size(), 1U);
+  EXPECT_TRUE(cache.contains(2U));
+}
+
+TEST(PlruCache, ErasePresent) {
+  plru_cache<unsigned, std::string, 4, 2> cache;
+  MockFunction<std::string(unsigned, std::size_t)> miss;
+  EXPECT_CALL(miss, Call(3U, _)).WillOnce(Return("first")).WillOnce(Return("second"));
+  EXPECT_CALL(miss, Call(7U, _)).WillOnce(Return("seven"));
+
+  EXPECT_EQ(cache.access(3U, miss.AsStdFunction()), "first");
+  EXPECT_EQ(cache.access(7U, miss.AsStdFunction()), "seven");
+  EXPECT_EQ(cache.size(), 2U);
+
+  EXPECT_EQ(cache.erase(3U), 1U);
+  EXPECT_FALSE(cache.contains(3U));
+  EXPECT_TRUE(cache.contains(7U));
+  EXPECT_EQ(cache.size(), 1U);
+  EXPECT_THAT(cache, UnorderedElementsAre(std::pair{7U, "seven"s}));
+  // A second erase finds nothing.
+  EXPECT_EQ(cache.erase(3U), 0U);
+
+  // Accessing the erased key calls miss() again.
+  EXPECT_EQ(cache.access(3U, miss.AsStdFunction()), "second");
+  EXPECT_EQ(cache.size(), 2U);
+}
+
+TEST(PlruCache, EraseDestroysValue) {
+  auto const value = std::make_shared<int>(42);
+  {
+    plru_cache<unsigned, std::shared_ptr<int>, 2, 2> cache;
+    cache.access(1U, [&value](unsigned, std::size_t) { return value; });
+    EXPECT_EQ(value.use_count(), 2);
+    EXPECT_EQ(cache.erase(1U), 1U);
+    EXPECT_EQ(value.use_count(), 1) << "erase() must destroy the cached value";
+  }
+  EXPECT_EQ(value.use_count(), 1) << "An erased value must not be destroyed again";
+}
+
+TEST(PlruCache, EraseReusesFreedEntry) {
+  // Fill set 0 of a cache with two sets of four ways, erase one of the keys, then add a new key to set 0. The new key
+  // must take the erased key's entry so that none of the other keys is evicted.
+  plru_cache<unsigned, unsigned, 2, 4> cache;
+  std::array<std::size_t, 16> index_of{};
+  auto const miss = [&index_of](unsigned const key, std::size_t const index) {
+    index_of.at(key) = index;
+    return key;
+  };
+  for (auto const key : {0U, 2U, 4U, 6U}) {
+    cache.access(key, miss);
+  }
+  ASSERT_EQ(cache.size(), 4U);
+  EXPECT_EQ(cache.erase(2U), 1U);
+  cache.access(8U, miss);
+  EXPECT_EQ(index_of[8], index_of[2]);
+  EXPECT_THAT(cache, UnorderedElementsAre(std::pair{0U, 0U}, std::pair{4U, 4U}, std::pair{6U, 6U}, std::pair{8U, 8U}));
+}
+
 TEST(PlruCache, BeginEnd) {
   plru_cache<std::uint16_t, std::string, 2, 8> cache;
   EXPECT_EQ(cache.begin(), cache.end());
   EXPECT_EQ(std::begin(cache), std::end(cache));
+}
+
+TEST(PlruCache, ConstCBeginCEnd) {
+  plru_cache<std::uint16_t, std::string, 2, 8> cache;
+  auto const& ccache = cache;
+  EXPECT_EQ(ccache.cbegin(), ccache.cend());
+  cache.access(std::uint16_t{1}, [](std::uint16_t, std::size_t) { return "one"s; });
+  ASSERT_NE(ccache.cbegin(), ccache.cend());
+  EXPECT_EQ(*ccache.cbegin(), std::pair(std::uint16_t{1}, "one"s));
+  EXPECT_EQ(std::next(ccache.cbegin()), ccache.cend());
+}
+
+TEST(PlruCache, EraseTwoReusesBothFreedEntries) {
+  // Fill set 0 of a cache with two sets of four ways, erase two of the keys, then add two new keys to set 0. The new
+  // keys must take the erased keys' entries so that neither of the other keys is evicted.
+  plru_cache<unsigned, unsigned, 2, 4> cache;
+  auto const miss = [](unsigned const key, std::size_t) { return key; };
+  for (auto const key : {0U, 2U, 4U, 6U}) {
+    cache.access(key, miss);
+  }
+  ASSERT_EQ(cache.size(), 4U);
+  EXPECT_EQ(cache.erase(0U), 1U);
+  EXPECT_EQ(cache.erase(4U), 1U);
+  cache.access(8U, miss);
+  cache.access(10U, miss);
+  EXPECT_THAT(cache,
+              UnorderedElementsAre(std::pair{2U, 2U}, std::pair{6U, 6U}, std::pair{8U, 8U}, std::pair{10U, 10U}));
+}
+
+TEST(PlruCache, EraseThreeReusesAllFreedEntries) {
+  // As EraseTwoReusesBothFreedEntries, but with three keys erased and replaced.
+  plru_cache<unsigned, unsigned, 2, 4> cache;
+  auto const miss = [](unsigned const key, std::size_t) { return key; };
+  for (auto const key : {0U, 2U, 4U, 6U}) {
+    cache.access(key, miss);
+  }
+  ASSERT_EQ(cache.size(), 4U);
+  EXPECT_EQ(cache.erase(0U), 1U);
+  EXPECT_EQ(cache.erase(4U), 1U);
+  EXPECT_EQ(cache.erase(6U), 1U);
+  cache.access(8U, miss);
+  cache.access(10U, miss);
+  cache.access(12U, miss);
+  EXPECT_THAT(cache,
+              UnorderedElementsAre(std::pair{2U, 2U}, std::pair{8U, 8U}, std::pair{10U, 10U}, std::pair{12U, 12U}));
+}
+
+TEST(PlruCache, HitsDuringFillDontCauseEviction) {
+  // All of the keys are in set 0. After three misses and two hits, the PLRU tree points at an occupied member while
+  // member 3 is still empty. The fourth key must go into the empty member rather than evict one of the others.
+  plru_cache<unsigned, unsigned, 2, 4> cache;
+  auto const miss = [](unsigned const key, std::size_t) { return key; };
+  cache.access(0U, miss);
+  cache.access(2U, miss);
+  cache.access(4U, miss);
+  cache.access(0U, miss);
+  cache.access(2U, miss);
+  cache.access(6U, miss);
+  EXPECT_THAT(cache, UnorderedElementsAre(std::pair{0U, 0U}, std::pair{2U, 2U}, std::pair{4U, 4U}, std::pair{6U, 6U}));
 }
 
 template <unsigned Sets, unsigned Ways> void NeverCrashes(std::vector<std::uint16_t> const& keys) {

@@ -15,6 +15,8 @@
 // Standard Library
 #include <array>
 #include <ranges>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 // Google Test/Mock/Fuzz
@@ -98,14 +100,35 @@ TEST(UMPToMidi2, NoteOnImplicitNoteOff) {
     expected.push_back(std::uint32_t{get<1>(expected_non)});
   }
   {
+    // M2-104 section D.3.1: a MIDI 1.0 Note On with velocity 0 becomes a MIDI 2.0 Note Off with velocity 0x8000.
     constexpr auto expected_noff =
-        midi2::ump::m2cvm::note_on{}.group(group).channel(channel).note(note_number).velocity(0);
+        midi2::ump::m2cvm::note_off{}.group(group).channel(channel).note(note_number).velocity(0x8000);
     expected.push_back(std::uint32_t{get<0>(expected_noff)});
     expected.push_back(std::uint32_t{get<1>(expected_noff)});
   }
 
   auto const actual = convert(input);
   EXPECT_THAT(actual, ElementsAreArray(expected));
+}
+
+// A MIDI 1.0 Note On with velocity 0 on its own (with no preceding Note On) is also translated to a Note Off.
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, NoteOnZeroVelocityIsNoteOff) {
+  constexpr auto note = 64U;
+  constexpr auto in = midi2::ump::m1cvm::note_on{}.group(2).channel(7).note(note).velocity(0);
+  constexpr auto expected =
+      midi2::ump::m2cvm::note_off{}.group(2).channel(7).note(note).attribute_type(0).velocity(0x8000).attribute(0);
+  std::array const input{std::uint32_t{get<0>(in)}};
+  EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{get<0>(expected)}, std::uint32_t{get<1>(expected)}));
+}
+// The lowest non-zero MIDI 1.0 velocity remains a Note On.
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, NoteOnVelocityOne) {
+  constexpr auto note = 64U;
+  constexpr auto in = midi2::ump::m1cvm::note_on{}.group(0).channel(0).note(note).velocity(1);
+  constexpr auto expected = midi2::ump::m2cvm::note_on{}.group(0).channel(0).note(note).velocity(0x0200);
+  std::array const input{std::uint32_t{get<0>(in)}};
+  EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{get<0>(expected)}, std::uint32_t{get<1>(expected)}));
 }
 
 // NOLINTNEXTLINE
@@ -309,51 +332,251 @@ TEST(UMPToMidi2, ControlChangeNRPN) {
   EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{get<0>(m2)}, std::uint32_t{get<1>(m2)}));
 }
 
-// After the RPN Null message (7FH,7FH) a Data Entry MSB received for the old parameter must not be combined with a
-// Data Entry LSB sent for a newly selected one.
-TEST(UMPToMidi2, RPNNullForgetsDataEntryMSB) {
-  constexpr auto group = std::uint8_t{0x1};
-  constexpr auto channel = std::uint8_t{0xF};
+class UMPToMidi2PN : public testing::Test {
+protected:
+  static constexpr auto group = std::uint8_t{0x1};
+  static constexpr auto channel = std::uint8_t{0xF};
 
-  std::vector<std::uint32_t> input;
+  static constexpr auto cc() { return midi2::ump::m1cvm::control_change{}.group(group).channel(channel); }
+  void send(midi2::ump::control const controller, std::uint8_t const value) {
+    midi2::ump::apply(cc().controller(std::to_underlying(controller)).value(value), [this](std::uint32_t const v) {
+      input_.push_back(v);
+      return false;
+    });
+  }
+  /// Returns the words of a MIDI 2.0 RPN or NRPN controller message with a value built from a 14-bit MIDI 1.0 value.
+  template <typename T>
+  static std::vector<std::uint32_t> pn(std::uint8_t const bank, std::uint8_t const index, std::uint8_t const msb,
+                                       std::uint8_t const lsb) {
+    auto const m2 = T{}.group(group).channel(channel).bank(bank).index(index).value(
+        midi2::ump::mcm_scale<14, 32>(static_cast<std::uint16_t>((msb << 7) | lsb)));
+    return {std::uint32_t{get<0>(m2)}, std::uint32_t{get<1>(m2)}};
+  }
+  static std::vector<std::uint32_t> rpn(std::uint8_t bank, std::uint8_t index, std::uint8_t msb, std::uint8_t lsb) {
+    return pn<midi2::ump::m2cvm::rpn_controller>(bank, index, msb, lsb);
+  }
+  static std::vector<std::uint32_t> nrpn(std::uint8_t bank, std::uint8_t index, std::uint8_t msb, std::uint8_t lsb) {
+    return pn<midi2::ump::m2cvm::nrpn_controller>(bank, index, msb, lsb);
+  }
+  static std::vector<std::uint32_t> concat(std::vector<std::uint32_t> a, std::vector<std::uint32_t> const& b) {
+    a.insert(a.end(), b.begin(), b.end());
+    return a;
+  }
+
+  std::vector<std::uint32_t> input_;
+};
+
+// M2-104 section D.3.3: a held Data Entry MSB is sent when a subsequent CC 6 is received.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, SubsequentDataEntryMSBSendsHeldValue) {
   using enum midi2::ump::control;
-  auto const cc = [] constexpr { return midi2::ump::m1cvm::control_change{}.group(group).channel(channel); };
-  auto const append = [&input](std::uint32_t v) {
-    input.push_back(v);
-    return false;
-  };
-  midi2::ump::apply(cc().controller(rpn_msb).value(0x01), append);
-  midi2::ump::apply(cc().controller(rpn_lsb).value(0x02), append);
-  midi2::ump::apply(cc().controller(data_entry_msb).value(0x03), append);
-  midi2::ump::apply(cc().controller(rpn_msb).value(0x7F), append);
-  midi2::ump::apply(cc().controller(rpn_lsb).value(0x7F), append);
-  midi2::ump::apply(cc().controller(rpn_msb).value(0x04), append);
-  midi2::ump::apply(cc().controller(rpn_lsb).value(0x05), append);
-  midi2::ump::apply(cc().controller(data_entry_lsb).value(0x06), append);
-  EXPECT_THAT(convert(input), IsEmpty());
+  send(rpn_msb, 0x01);
+  send(rpn_lsb, 0x02);
+  send(data_entry_msb, 0x03);
+  send(data_entry_msb, 0x04);
+  EXPECT_THAT(convert(input_), ElementsAreArray(rpn(0x01, 0x02, 0x03, 0x00)));
 }
 
-// Reset All Controllers also forgets a pending Data Entry MSB. The reset message itself is passed through.
-TEST(UMPToMidi2, ResetAllControllersForgetsDataEntryMSB) {
-  constexpr auto group = std::uint8_t{0x1};
-  constexpr auto channel = std::uint8_t{0xF};
-
-  std::vector<std::uint32_t> input;
+// M2-104 section D.3.3: a held Data Entry MSB is sent when a parameter number controller (CC 98-101) is received. It
+// is sent with the parameter number in effect when it was received.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, ParameterNumberSendsHeldValue) {
   using enum midi2::ump::control;
-  auto const cc = [] constexpr { return midi2::ump::m1cvm::control_change{}.group(group).channel(channel); };
-  auto const append = [&input](std::uint32_t v) {
-    input.push_back(v);
-    return false;
+  send(nrpn_msb, 0x01);
+  send(nrpn_lsb, 0x02);
+  send(data_entry_msb, 0x03);
+  send(nrpn_lsb, 0x05);
+  EXPECT_THAT(convert(input_), ElementsAreArray(nrpn(0x01, 0x02, 0x03, 0x00)));
+}
+
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, EachParameterNumberControllerSendsHeldValue) {
+  using enum midi2::ump::control;
+  for (auto const controller : {nrpn_msb, nrpn_lsb, rpn_msb, rpn_lsb}) {
+    input_.clear();
+    send(rpn_msb, 0x01);
+    send(rpn_lsb, 0x02);
+    send(data_entry_msb, 0x03);
+    send(controller, 0x10);
+    EXPECT_THAT(convert(input_), ElementsAreArray(rpn(0x01, 0x02, 0x03, 0x00)))
+        << "controller " << static_cast<unsigned>(std::to_underlying(controller));
+  }
+}
+
+// A Data Entry LSB completes the value, so a following parameter number doesn't send it a second time.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, DataEntryLSBSendsOnce) {
+  using enum midi2::ump::control;
+  send(rpn_msb, 0x01);
+  send(rpn_lsb, 0x02);
+  send(data_entry_msb, 0x03);
+  send(data_entry_lsb, 0x04);
+  send(rpn_msb, 0x05);
+  EXPECT_THAT(convert(input_), ElementsAreArray(rpn(0x01, 0x02, 0x03, 0x04)));
+}
+
+// Once MSB and LSB have been sent, a fine adjustment requires only the LSB (MIDI 1.0 Detailed Specification).
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, LSBOnlyAdjustmentsAreSent) {
+  using enum midi2::ump::control;
+  send(rpn_msb, 0x01);
+  send(rpn_lsb, 0x02);
+  send(data_entry_msb, 0x03);
+  send(data_entry_lsb, 0x04);
+  send(data_entry_lsb, 0x05);
+  EXPECT_THAT(convert(input_), ElementsAreArray(concat(rpn(0x01, 0x02, 0x03, 0x04), rpn(0x01, 0x02, 0x03, 0x05))));
+}
+
+// The RPN Null message ends the RPN, so the held value is sent first. It must not then be combined with a Data Entry
+// LSB sent for a newly selected parameter.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, RPNNullSendsHeldValueThenForgetsIt) {
+  using enum midi2::ump::control;
+  send(rpn_msb, 0x01);
+  send(rpn_lsb, 0x02);
+  send(data_entry_msb, 0x03);
+  send(rpn_msb, 0x7F);
+  send(rpn_lsb, 0x7F);
+  send(rpn_msb, 0x04);
+  send(rpn_lsb, 0x05);
+  send(data_entry_lsb, 0x06);
+  EXPECT_THAT(convert(input_), ElementsAreArray(rpn(0x01, 0x02, 0x03, 0x00)));
+}
+
+// M2-104 section D.3.3: the RPN/NRPN Null Function, where both the MSB and LSB are 7F, is not translated. It
+// deselects the parameter number whichever half arrives first, so the Data Entry that follows produces no output.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, NullFunctionIsNotTranslated) {
+  using enum midi2::ump::control;
+  using pair = std::pair<midi2::ump::control, midi2::ump::control>;
+  for (auto const& [first, second] :
+       {pair{rpn_msb, rpn_lsb}, pair{rpn_lsb, rpn_msb}, pair{nrpn_msb, nrpn_lsb}, pair{nrpn_lsb, nrpn_msb}}) {
+    SCOPED_TRACE(testing::Message() << "controllers " << static_cast<unsigned>(std::to_underlying(first)) << ", "
+                                    << static_cast<unsigned>(std::to_underlying(second)));
+    input_.clear();
+    send(first, 0x7F);
+    send(second, 0x7F);
+    send(data_entry_msb, 0x03);
+    send(data_entry_lsb, 0x04);
+    EXPECT_THAT(convert(input_), IsEmpty());
+  }
+}
+
+// A Null Function made from one half of an RPN and one half of an NRPN isn't a Null Function: it is an incomplete
+// parameter number.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, MixedNullHalvesDontCombine) {
+  using enum midi2::ump::control;
+  send(rpn_msb, 0x7F);
+  send(nrpn_lsb, 0x7F);
+  send(data_entry_msb, 0x03);
+  send(data_entry_lsb, 0x04);
+  EXPECT_THAT(convert(input_), IsEmpty());
+}
+
+// RPN and NRPN share one current parameter number on each channel. A change from RPN to NRPN starts a new parameter
+// number, so the RPN's LSB must not be combined with the NRPN's MSB.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, ChangeFromRPNToNRPNForgetsBothHalves) {
+  using enum midi2::ump::control;
+  send(rpn_msb, 0x00);
+  send(rpn_lsb, 0x05);
+  send(nrpn_msb, 0x02);
+  send(data_entry_msb, 0x0A);
+  send(data_entry_lsb, 0x00);
+  EXPECT_THAT(convert(input_), IsEmpty());
+  // Once the NRPN's LSB arrives, the parameter number is complete.
+  send(nrpn_lsb, 0x03);
+  send(data_entry_msb, 0x0B);
+  send(data_entry_lsb, 0x01);
+  EXPECT_THAT(convert(input_), ElementsAreArray(nrpn(0x02, 0x03, 0x0B, 0x01)));
+}
+
+// The same applies to a change from NRPN to RPN.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, ChangeFromNRPNToRPNForgetsBothHalves) {
+  using enum midi2::ump::control;
+  send(nrpn_msb, 0x01);
+  send(nrpn_lsb, 0x02);
+  send(rpn_lsb, 0x00);
+  send(data_entry_msb, 0x0A);
+  send(data_entry_lsb, 0x00);
+  EXPECT_THAT(convert(input_), IsEmpty());
+  send(rpn_msb, 0x00);
+  send(data_entry_msb, 0x0B);
+  send(data_entry_lsb, 0x01);
+  EXPECT_THAT(convert(input_), ElementsAreArray(rpn(0x00, 0x00, 0x0B, 0x01)));
+}
+
+// Changing one half of an RPN's parameter number keeps the other half.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, ChangingOneHalfKeepsTheOther) {
+  using enum midi2::ump::control;
+  send(rpn_msb, 0x01);
+  send(rpn_lsb, 0x02);
+  send(rpn_lsb, 0x03);
+  send(data_entry_msb, 0x04);
+  send(data_entry_lsb, 0x05);
+  EXPECT_THAT(convert(input_), ElementsAreArray(rpn(0x01, 0x03, 0x04, 0x05)));
+}
+
+// Reset All Controllers sends any held value, then forgets the RPN/NRPN state. The reset message itself is passed
+// through.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, ResetAllControllersSendsHeldValueThenForgetsIt) {
+  using enum midi2::ump::control;
+  send(nrpn_msb, 0x01);
+  send(nrpn_lsb, 0x02);
+  send(data_entry_msb, 0x03);
+  send(reset_all_controllers, 0x00);
+  auto const reset = midi2::ump::m2cvm::control_change{}.group(group).channel(channel).controller(
+      std::to_underlying(reset_all_controllers));
+  auto const expected =
+      concat(nrpn(0x01, 0x02, 0x03, 0x00), std::vector{std::uint32_t{get<0>(reset)}, std::uint32_t{get<1>(reset)}});
+  send(nrpn_msb, 0x04);
+  send(nrpn_lsb, 0x05);
+  send(data_entry_lsb, 0x06);
+  EXPECT_THAT(convert(input_), ElementsAreArray(expected));
+}
+
+// A Data Entry MSB with no parameter number selected is never sent.
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, NoParameterNumberSendsNothing) {
+  using enum midi2::ump::control;
+  send(data_entry_msb, 0x03);
+  send(data_entry_msb, 0x04);
+  send(rpn_msb, 0x01);
+  EXPECT_THAT(convert(input_), IsEmpty());
+}
+
+// NOLINTNEXTLINE
+TEST_F(UMPToMidi2PN, FlushSendsHeldValue) {
+  using enum midi2::ump::control;
+  send(rpn_msb, 0x01);
+  send(rpn_lsb, 0x02);
+  send(data_entry_msb, 0x03);
+
+  midi2::ump::ump_to_midi2 ump2m2{0};
+  std::vector<std::uint32_t> output;
+  auto const drain = [&] {
+    while (!ump2m2.empty()) {
+      output.push_back(ump2m2.pop());
+    }
   };
-  midi2::ump::apply(cc().controller(nrpn_msb).value(0x01), append);
-  midi2::ump::apply(cc().controller(nrpn_lsb).value(0x02), append);
-  midi2::ump::apply(cc().controller(data_entry_msb).value(0x03), append);
-  midi2::ump::apply(cc().controller(reset_all_controllers).value(0), append);
-  auto const expected = convert(input | std::views::drop(input.size() - 1));
-  midi2::ump::apply(cc().controller(nrpn_msb).value(0x04), append);
-  midi2::ump::apply(cc().controller(nrpn_lsb).value(0x05), append);
-  midi2::ump::apply(cc().controller(data_entry_lsb).value(0x06), append);
-  EXPECT_THAT(convert(input), ElementsAreArray(expected));
+  for (auto const message : input_) {
+    ump2m2.push(message);
+    drain();
+  }
+  EXPECT_THAT(output, IsEmpty());
+  ump2m2.flush(group, 0);  // A different channel: nothing is held.
+  drain();
+  EXPECT_THAT(output, IsEmpty());
+  ump2m2.flush(group, channel);
+  drain();
+  EXPECT_THAT(output, ElementsAreArray(rpn(0x01, 0x02, 0x03, 0x00)));
+  ump2m2.flush(group, channel);  // The value has been sent: a second flush does nothing.
+  drain();
+  EXPECT_THAT(output, ElementsAreArray(rpn(0x01, 0x02, 0x03, 0x00)));
 }
 
 template <typename T> class UMPToMidi2PassThrough : public testing::Test {
@@ -498,6 +721,67 @@ FUZZ_TEST(UMPToMidi2Fuzz, NeverCrashes);
 #endif
 TEST(UMPToMidi2Fuzz, Empty) {
   NeverCrashes(0, {});
+}
+
+/// Pops all of the words that are waiting in a translator's output.
+std::vector<std::uint32_t> drain(midi2::ump::ump_to_midi2& t) {
+  std::vector<std::uint32_t> output;
+  while (!t.empty()) {
+    output.push_back(t.pop());
+  }
+  return output;
+}
+
+static_assert(std::is_copy_constructible_v<midi2::ump::ump_to_midi2>);
+static_assert(std::is_nothrow_move_constructible_v<midi2::ump::ump_to_midi2>);
+static_assert(!std::is_copy_assignable_v<midi2::ump::ump_to_midi2>);
+static_assert(!std::is_move_assignable_v<midi2::ump::ump_to_midi2>);
+
+// A copy of a translator has its own output and state. Messages pushed to the copy must not appear in the output of the
+// original (or vice versa).
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, CopyConstructHasIndependentOutput) {
+  auto const [tune_request] = midi2::ump::system::tune_request{};
+  auto const [sysex0, sysex1] = midi2::ump::data64::sysex7_in_1{}.number_of_bytes(1).data0(0x7D);
+
+  midi2::ump::ump_to_midi2 original{0};
+  original.push(std::uint32_t{tune_request});
+  original.push(std::uint32_t{sysex0});  // The first half of a two-word message.
+
+  midi2::ump::ump_to_midi2 copy{original};  // NOLINT(performance-unnecessary-copy-initialization)
+  EXPECT_THAT(drain(copy), ElementsAre(std::uint32_t{tune_request}));
+  EXPECT_THAT(drain(original), ElementsAre(std::uint32_t{tune_request}));
+
+  // Completing the message in the copy must not produce output from the original.
+  copy.push(std::uint32_t{sysex1});
+  EXPECT_TRUE(original.empty());
+  EXPECT_THAT(drain(copy), ElementsAre(std::uint32_t{sysex0}, std::uint32_t{sysex1}));
+
+  // The original still holds its own half of the message.
+  original.push(std::uint32_t{sysex1});
+  EXPECT_TRUE(copy.empty());
+  EXPECT_THAT(drain(original), ElementsAre(std::uint32_t{sysex0}, std::uint32_t{sysex1}));
+}
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, MoveConstruct) {
+  auto const [tune_request] = midi2::ump::system::tune_request{};
+  midi2::ump::ump_to_midi2 original{0};
+  original.push(std::uint32_t{tune_request});
+  midi2::ump::ump_to_midi2 moved{std::move(original)};
+  EXPECT_THAT(drain(moved), ElementsAre(std::uint32_t{tune_request}));
+  moved.push(std::uint32_t{tune_request});
+  EXPECT_THAT(drain(moved), ElementsAre(std::uint32_t{tune_request}));
+}
+// reset() discards a partly received multi-word message, so it can't corrupt the next input.
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, ResetDiscardsPartialMessage) {
+  midi2::ump::ump_to_midi2 ump2m2{0};
+  ump2m2.push(std::uint32_t{0x30167E7F});  // The first word of a two-word SysEx7 packet.
+  ump2m2.reset();
+  ump2m2.push(std::uint32_t{0x20903C40});  // A MIDI 1.0 Note On.
+  constexpr auto expected =
+      midi2::ump::m2cvm::note_on{}.group(0).channel(0).note(0x3C).attribute_type(0).velocity(0x8000).attribute(0);
+  EXPECT_THAT(drain(ump2m2), ElementsAre(std::uint32_t{get<0>(expected)}, std::uint32_t{get<1>(expected)}));
 }
 
 }  // end anonymous namespace

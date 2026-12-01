@@ -47,7 +47,7 @@ void to_ump::convert(std::byte b0, std::byte b1, std::byte b2) noexcept {
   assert((b1 & std::byte{0x80}) == std::byte{0U} && (b2 & std::byte{0x80U}) == std::byte{0U} &&
          "The top bit of b1 and b2 must be zero");
   assert(std::to_underlying(b0) != std::to_underlying(status::sysex_start));
-  assert(to_integer<unsigned>(group_) < (1U << 5));
+  assert(to_integer<unsigned>(group_) < (1U << 4));
 
   auto const mt = to_underlying(b0) >= std::to_underlying(status::sysex_start) ? ump::message_type::system
                                                                                : ump::message_type::m1cvm;
@@ -107,6 +107,13 @@ void to_ump::push(std::byte const b) noexcept {
       this->convert(b, std::byte{0U}, std::byte{0U});
       return;
     }
+    if (midi1int == status::reserved3 || midi1int == status::reserved4) {
+      // There are two undefined Real Time status bytes (F9H, FDH). Since these may convey only timing information,
+      // they should always be ignored, and the running status buffer should remain unaffected. (MIDI 1.0 Detailed
+      // Specification 4.2.1, "Running Status") Like the other Real Time bytes, they don't end a System Exclusive
+      // message.
+      return;
+    }
 
     d0_ = b;
     d1_ = unknown;
@@ -134,9 +141,11 @@ void to_ump::push(std::byte const b) noexcept {
     } else if (d1_ != unknown) {  // Second byte
       this->convert(d0_, d1_, b);
       d1_ = unknown;
+      this->end_system_common();
     } else if (d0_ != std::byte{0U}) {  // status byte set
       if (is_one_byte_message(d0_)) {
         this->convert(d0_, b, std::byte{0U});
+        this->end_system_common();
       } else if (d0_ < to_byte(status::sysex_start) || d0_ == to_byte(status::spp)) {
         // This is the first of a two data byte message.
         d1_ = b;
@@ -145,8 +154,15 @@ void to_ump::push(std::byte const b) noexcept {
   }
 }
 
+void to_ump::end_system_common() noexcept {
+  // Running status applies only to channel messages. Once a System Common message (MIDI Time Code Quarter Frame, Song
+  // Position Pointer, or Song Select) is complete, any further data bytes are ignored until the next status byte.
+  if (d0_ >= to_byte(status::sysex_start)) {
+    d0_ = std::byte{0U};
+  }
+}
+
 void to_ump::reset() noexcept {
-  group_ = std::byte{0U};
   d0_ = std::byte{0U};
   d1_ = unknown;
   sysex7_.reset();

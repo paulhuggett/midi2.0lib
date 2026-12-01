@@ -8,9 +8,6 @@
 #ifndef MIDI2_HPP
 #define MIDI2_HPP
 
-/// \mainpage
-/// \include{doc} mainpage.md
-
 #include "midi2/bytestream/bytestream_to_ump.hpp"
 #include "midi2/bytestream/bytestream_types.hpp"
 #include "midi2/bytestream/ump_to_bytestream.hpp"

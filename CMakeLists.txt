@@ -21,6 +21,7 @@ option(MIDI2_SANITIZE  "Enable sanitizers"         No )
 option(MIDI2_FUZZTEST  "Enable Fuzz Testing"       No )
 option(MIDI2_UNITTEST  "Enable Unit Testing"       Yes)
 option(MIDI2_DEMO      "Enable the demo programs"  No )
+option(MIDI2_DOC_EXAMPLES "Build (and test) the documentation's example programs" No)
 option(MIDI2_BENCHMARK "Enable the benchmark"      No )
 option(MIDI2_TEXT_COMMON_STRING "Enable std::string in the UMP text_common message class" No)
 
@@ -98,22 +99,65 @@ add_library(midi2 ${MIDI2_HEADERS}
 )
 target_link_libraries(midi2 PUBLIC icubaby)
 setup_target(midi2)
+# MIDI2_TEXT_COMMON_STRING adds a member function to a class in a header, so the definition is needed by everything
+# that uses midi2.
+if(MIDI2_TEXT_COMMON_STRING)
+  target_compile_definitions(midi2 PUBLIC MIDI2_TEXT_COMMON_STRING=1)
+endif()
 target_include_directories(midi2 PUBLIC
   $<BUILD_INTERFACE:${INCLUDE_DIR}>
   $<INSTALL_INTERFACE:include>
 )
 
-set(MIDI2_EXPORT_NAME midi2-config)
-install(TARGETS midi2 EXPORT ${MIDI2_EXPORT_NAME})
-install(EXPORT ${MIDI2_EXPORT_NAME} NAMESPACE midi2:: DESTINATION "share/${PROJECT_NAME}")
-install(DIRECTORY ${INCLUDE_DIR} DESTINATION include)
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+set(MIDI2_CONFIG_DESTINATION "share/${PROJECT_NAME}")
+install(TARGETS midi2 EXPORT midi2-targets)
+install(EXPORT midi2-targets NAMESPACE midi2:: DESTINATION "${MIDI2_CONFIG_DESTINATION}")
+# The trailing slash installs the contents of the include directory rather than the directory itself.
+install(DIRECTORY "${INCLUDE_DIR}/" DESTINATION include)
+# The package configuration file finds icubaby before it imports the midi2 targets.
+configure_package_config_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/midi2-config.cmake.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/midi2-config.cmake"
+  INSTALL_DESTINATION "${MIDI2_CONFIG_DESTINATION}"
+)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/midi2-config.cmake" DESTINATION "${MIDI2_CONFIG_DESTINATION}")
 
 
-if(MIDI2_UNITTEST OR MIDI2_FUZZTEST OR MIDI2_DEMO)
+if(MIDI2_UNITTEST OR MIDI2_FUZZTEST OR MIDI2_DEMO OR MIDI2_DOC_EXAMPLES)
   enable_testing()
 endif()
 
+if(MIDI2_DOC_EXAMPLES)
+  add_subdirectory(docs/examples)
+endif(MIDI2_DOC_EXAMPLES)
+
 if(MIDI2_DEMO)
+  # The demo programs use the peejay JSON parser. We don't want its unit or system tests.
+  set(PEEJAY_UNITTEST No)
+  set(PEEJAY_SYSTEMTEST No)
+  FetchContent_Declare(
+    peejay
+    GIT_REPOSITORY https://github.com/paulhuggett/peejay.git
+    GIT_TAG v2.2.1
+    GIT_SHALLOW Yes
+  )
+  # The compressed Property Exchange demo uses zlib to inflate property data. It needs only the static library: not
+  # zlib's shared library, tests, or installation. It is a SYSTEM dependency so that warnings from its headers and
+  # macros (such as the old-style cast in inflateInit()) are not reported in our code.
+  set(ZLIB_BUILD_TESTING No)
+  set(ZLIB_BUILD_SHARED No)
+  set(ZLIB_INSTALL No)
+  FetchContent_Declare(
+    zlib
+    GIT_REPOSITORY https://github.com/madler/zlib.git
+    GIT_TAG v1.4
+    GIT_SHALLOW Yes
+    SYSTEM
+  )
+  FetchContent_MakeAvailable(peejay zlib)
+
   add_subdirectory(demo)
 endif(MIDI2_DEMO)
 

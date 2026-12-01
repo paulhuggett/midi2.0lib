@@ -14,6 +14,7 @@
 // Standard library
 #include <queue>
 #include <type_traits>
+#include <vector>
 
 // Google Test/Mock
 #include <gmock/gmock.h>
@@ -172,6 +173,92 @@ TYPED_TEST(Fifo, PushUntilFullPopOne) {
     }
     EXPECT_THAT(toVector(fifo), testing::ContainerEq(toVector(queue)));
   }
+}
+
+// A type which records the value of each instance as it is destroyed and
+// counts the number of its instances which are alive.
+class counted {
+public:
+  explicit counted(int v) noexcept : v_{v} { ++live_; }
+  counted(counted const& other) noexcept : v_{other.v_} { ++live_; }
+  counted(counted&& other) noexcept : v_{other.v_} { ++live_; }
+  ~counted() noexcept {
+    --live_;
+    try {
+      destroyed_.push_back(v_);
+    } catch (...) { // LCOV_EXCL_LINE
+      // do nothing
+      assert(false); // LCOV_EXCL_LINE
+    }
+  }
+
+  [[maybe_unused]] counted& operator=(counted const&) noexcept = default;
+  [[maybe_unused]] counted& operator=(counted&&) noexcept = default;
+
+  [[nodiscard]] int get() const noexcept { return v_; }
+  [[nodiscard]] static int live() noexcept { return live_; }
+  // The values of the instances destroyed since the last call to reset().
+  [[nodiscard]] static std::vector<int> const& destroyed() noexcept { return destroyed_; }
+  static void reset() noexcept { destroyed_.clear(); }
+
+private:
+  static inline int live_ = 0;
+  static inline std::vector<int> destroyed_;
+  int v_;
+};
+
+TYPED_TEST(Fifo, ClearDestroysEachElementOnce) {
+  constexpr auto elements = TypeParam::value;
+  ASSERT_EQ(counted::live(), 0);
+  {
+    midi2::adt::fifo<counted, elements> fifo;
+    // Fill the FIFO with 0..elements-1 then pop an element and push another
+    // so that the write index wraps around. The FIFO then holds 1..elements.
+    for (auto ctr = 0U; ctr < elements; ++ctr) {
+      ASSERT_TRUE(fifo.emplace_back(static_cast<int>(ctr)));
+    }
+    EXPECT_EQ(fifo.pop_front().get(), 0);
+    ASSERT_TRUE(fifo.emplace_back(static_cast<int>(elements)));
+    ASSERT_TRUE(fifo.full());
+    EXPECT_EQ(counted::live(), static_cast<int>(elements));
+
+    std::vector<int> expected;
+    for (auto ctr = 1U; ctr <= elements; ++ctr) {
+      expected.push_back(static_cast<int>(ctr));
+    }
+    counted::reset();
+    fifo.clear();
+    // Each element must be destroyed exactly once.
+    EXPECT_THAT(counted::destroyed(), testing::UnorderedElementsAreArray(expected));
+    EXPECT_EQ(counted::live(), 0);
+    EXPECT_TRUE(fifo.empty());
+    EXPECT_FALSE(fifo.full());
+    EXPECT_EQ(fifo.size(), 0U);
+
+    // The FIFO is usable after clear().
+    ASSERT_TRUE(fifo.emplace_back(42));
+    ASSERT_TRUE(fifo.emplace_back(43));
+    EXPECT_EQ(fifo.size(), 2U);
+    EXPECT_EQ(fifo.pop_front().get(), 42);
+    EXPECT_EQ(fifo.pop_front().get(), 43);
+    EXPECT_TRUE(fifo.empty());
+    EXPECT_EQ(counted::live(), 0);
+  }
+  EXPECT_EQ(counted::live(), 0);
+}
+
+TYPED_TEST(Fifo, DestructorDestroysEachElementOnce) {
+  ASSERT_EQ(counted::live(), 0);
+  {
+    midi2::adt::fifo<counted, TypeParam::value> fifo;
+    ASSERT_TRUE(fifo.emplace_back(1));
+    ASSERT_TRUE(fifo.emplace_back(2));
+    EXPECT_EQ(counted::live(), 2);
+    counted::reset();
+  }
+  // Each element must be destroyed exactly once.
+  EXPECT_THAT(counted::destroyed(), testing::UnorderedElementsAre(1, 2));
+  EXPECT_EQ(counted::live(), 0);
 }
 
 class no_copy {
