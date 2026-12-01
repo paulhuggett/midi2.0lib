@@ -114,8 +114,10 @@ Translation:
   all. The next Registered or Assignable Controller then sends its parameter number.
 * The MIDI 2.0 messages that have no MIDI 1.0 equivalent are discarded: the per-note
   controllers, the relative controllers, Per-Note Management, and Per-Note Pitch Bend.
-* System, MIDI 1.0 Channel Voice, and SysEx7 messages are passed through unchanged.
-  Every other message is discarded.
+* A NOOP, and a message with a reserved message type or status, is discarded. Every
+  other message is passed through unchanged. That includes Utility, SysEx8, Mixed Data
+  Set, Flex Data, and UMP Stream messages, which a MIDI 1.0 Protocol UMP endpoint may
+  also use (M2-104 section 3.2.1.2).
 
 To send MIDI 2.0 Protocol messages to a MIDI 1.0 bytestream, give the output of
 ``to_midi1`` to a :cpp:class:`midi2::bytestream::to_bytestream`.

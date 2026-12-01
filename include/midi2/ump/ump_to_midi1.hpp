@@ -17,6 +17,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <tuple>
 #include <utility>
 
@@ -33,8 +34,11 @@ namespace midi2::ump {
 /// \brief Converts MIDI 2.0 UMP (Universal MIDI Packet) messages to MIDI 1.0 UMP.
 ///
 /// MIDI 2.0 Channel Voice messages are translated to their MIDI 1.0 Channel Voice equivalents (following the
-/// "Translation" appendix of M2-104 UMP); System and 7-bit System Exclusive messages are passed through unchanged; all
-/// other messages are discarded.
+/// "Translation" appendix of M2-104 UMP). MIDI 2.0 Channel Voice messages with no MIDI 1.0 equivalent, NOOP, and
+/// messages with a reserved message type or status are discarded. All other messages, including the Utility, SysEx8,
+/// Mixed Data Set, Flex Data, and UMP Stream messages that a MIDI 1.0 Protocol UMP endpoint may also use (M2-104
+/// section 3.2.1.2), are passed through unchanged.
+///
 /// It maintains a context that includes a cache of the RPN/NRPN parameter numbers most recently sent for each group
 /// and channel, and a FIFO for output messages.
 class to_midi1 {
@@ -172,6 +176,41 @@ private:
   friend struct std::hash<midi2::ump::to_midi1::context_type::pn_cache_key>;
 
   struct to_midi1_config {
+    /// \brief Utility messages go straight through.
+    struct utility {
+      /// \brief Discards a NOOP message.
+      static constexpr void noop(context_type const* const) {
+        // Just consume NOOP messages
+      }
+      /// \brief Passes a JR Clock message (M2-104 section 7.2.2.1) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      static constexpr void jr_clock(context_type* const ctxt, ump::utility::jr_clock const& in) { ctxt->push(in); }
+      /// \brief Passes a JR Timestamp message (M2-104 section 7.2.2.2) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      static constexpr void jr_timestamp(context_type* const ctxt, ump::utility::jr_timestamp const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Delta Clockstamp Ticks Per Quarter Note (DCTPQ) message (M2-104 section 7.2.3.1) through to
+      /// the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      static constexpr void delta_clockstamp_tpqn(context_type* const ctxt,
+                                                  ump::utility::delta_clockstamp_tpqn const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Delta Clockstamp (DC) message (M2-104 section 7.2.3.2) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      static constexpr void delta_clockstamp(context_type* const ctxt, ump::utility::delta_clockstamp const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Discards a message whose message type or status is reserved or not recognized.
+      static constexpr void unknown(context_type const*, std::span<std::uint32_t>) {  // LCOV_EXCL_LINE
+        // Just drop bad messages
+      }
+    };
     /// \brief Handles System messages by passing them straight through without change.
     struct system {
       /// \brief Passes a MIDI Time Code message through unchanged.
@@ -409,15 +448,176 @@ private:
       static void send_controller_number(context_type* ctxt, context_type::pn_cache_key const& key,
                                          context_type::pn_cache_value const& pn);
     };
+    /// \brief Data 128-bit messages go straight through.
+    struct data128 {
+      /// \brief Passes a System Exclusive 8 (8-bit) Complete in One UMP message (M2-104 section 7.8) through to the
+      /// output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void sysex8_in_1(context_type* const ctxt, ump::data128::sysex8_in_1 const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a System Exclusive 8 (8-bit) Start message (M2-104 section 7.8) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void sysex8_start(context_type* const ctxt, ump::data128::sysex8_start const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a System Exclusive 8 (8-bit) Continue message (M2-104 section 7.8) through to the output
+      /// unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void sysex8_continue(context_type* const ctxt, ump::data128::sysex8_continue const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a System Exclusive 8 (8-bit) End message (M2-104 section 7.8) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void sysex8_end(context_type* const ctxt, ump::data128::sysex8_end const& in) { ctxt->push(in); }
+      /// \brief Passes a Mixed Data Set Header message (M2-104 section 7.9) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void mds_header(context_type* const ctxt, ump::data128::mds_header const& in) { ctxt->push(in); }
+      /// \brief Passes a Mixed Data Set Payload message (M2-104 section 7.9) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void mds_payload(context_type* const ctxt, ump::data128::mds_payload const& in) {
+        ctxt->push(in);
+      }
+    };
+    /// \brief UMP Stream messages go straight through.
+    struct stream {
+      /// \brief Passes a Endpoint Discovery message (M2-104 section 7.1.1) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void endpoint_discovery(context_type* const ctxt, ump::stream::endpoint_discovery const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Endpoint Info Notification message (M2-104 section 7.1.2) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void endpoint_info_notification(context_type* const ctxt,
+                                                       ump::stream::endpoint_info_notification const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Device Identity Notification message (M2-104 section 7.1.3) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void device_identity_notification(context_type* const ctxt,
+                                                         ump::stream::device_identity_notification const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Endpoint Name Notification message (M2-104 section 7.1.4) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void endpoint_name_notification(context_type* const ctxt,
+                                                       ump::stream::endpoint_name_notification const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Product Instance Id Notification message (M2-104 section 7.1.5) through to the output
+      /// unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void product_instance_id_notification(context_type* const ctxt,
+                                                             ump::stream::product_instance_id_notification const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Stream Configuration Request message (M2-104 section 7.1.6.2) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void jr_configuration_request(context_type* const ctxt,
+                                                     ump::stream::jr_configuration_request const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Stream Configuration Notification message (M2-104 section 7.1.6.3) through to the output
+      /// unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void jr_configuration_notification(context_type* const ctxt,
+                                                          ump::stream::jr_configuration_notification const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Function Block Discovery message (M2-104 section 7.1.7) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void function_block_discovery(context_type* const ctxt,
+                                                     ump::stream::function_block_discovery const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Function Block Info Notification message (M2-104 section 7.1.8) through to the output
+      /// unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void function_block_info_notification(context_type* const ctxt,
+                                                             ump::stream::function_block_info_notification const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Function Block Name Notification message (M2-104 section 7.1.9) through to the output
+      /// unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void function_block_name_notification(context_type* const ctxt,
+                                                             ump::stream::function_block_name_notification const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Start of Clip message (M2-104 section 7.1.10) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void start_of_clip(context_type* const ctxt, ump::stream::start_of_clip const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a End of Clip message (M2-104 section 7.1.11) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void end_of_clip(context_type* const ctxt, ump::stream::end_of_clip const& in) {
+        ctxt->push(in);
+      }
+    };
+    /// \brief Flex Data messages go straight through.
+    struct flex_data {
+      /// \brief Passes a Set Tempo message (M2-104 section 7.5.3) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void set_tempo(context_type* const ctxt, ump::flex_data::set_tempo const& in) { ctxt->push(in); }
+      /// \brief Passes a Set Time Signature message (M2-104 section 7.5.4) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void set_time_signature(context_type* const ctxt, ump::flex_data::set_time_signature const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Set Metronome message (M2-104 section 7.5.5) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void set_metronome(context_type* const ctxt, ump::flex_data::set_metronome const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Set Key Signature message (M2-104 section 7.5.7) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void set_key_signature(context_type* const ctxt, ump::flex_data::set_key_signature const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Set Chord Name message (M2-104 section 7.5.8) through to the output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void set_chord_name(context_type* const ctxt, ump::flex_data::set_chord_name const& in) {
+        ctxt->push(in);
+      }
+      /// \brief Passes a Flex Data text (Text Messages Common Format) message (M2-104 section 7.5.9) through to the
+      /// output unchanged.
+      /// \param ctxt  The translator context.
+      /// \param in  The incoming message.
+      constexpr static void text(context_type* const ctxt, ump::flex_data::text_common const& in) { ctxt->push(in); }
+    };
     context_type* context = nullptr;
-    [[no_unique_address]] dispatcher_backend::utility_null<decltype(context)> utility{};
+    [[no_unique_address]] struct utility utility{};
     [[no_unique_address]] struct system system{};
     [[no_unique_address]] struct m1cvm m1cvm{};
     [[no_unique_address]] struct data64 data64{};
     [[no_unique_address]] class m2cvm m2cvm{};
-    [[no_unique_address]] dispatcher_backend::data128_null<decltype(context)> data128{};
-    [[no_unique_address]] dispatcher_backend::stream_null<decltype(context)> stream{};
-    [[no_unique_address]] dispatcher_backend::flex_data_null<decltype(context)> flex{};
+    [[no_unique_address]] struct data128 data128{};
+    [[no_unique_address]] struct stream stream{};
+    [[no_unique_address]] struct flex_data flex{};
   };
   context_type context_;
   ump::ump_dispatcher<to_midi1_config> dispatcher_{to_midi1_config{.context = &context_}};
