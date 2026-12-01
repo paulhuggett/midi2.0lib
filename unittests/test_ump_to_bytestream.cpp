@@ -462,6 +462,30 @@ TEST(UMPToBytestream, ChannelMessageFromAnotherGroupEndsSysex) {
   EXPECT_THAT(convert(input), ElementsAre(std::byte{0xF0}, std::byte{0x01}, std::byte{0x02}, std::byte{0xF7},
                                           midi2::to_byte(note_on), std::byte{60}, std::byte{100}));
 }
+// A new System Exclusive message from the same group also ends the one in progress with 0xF7 (MIDI 1.0 Detailed
+// Specification 4.2.1: an EOX should always be sent at the end of a System Exclusive message).
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, SysexStartEndsSysexInProgress) {
+  using namespace midi2::ump::data64;
+  auto const input = words(sysex7_start{}.group(0).number_of_bytes(2).data0(0x01).data1(0x02),
+                           sysex7_start{}.group(0).number_of_bytes(2).data0(0x03).data1(0x04),
+                           sysex7_end{}.group(0).number_of_bytes(1).data0(0x05));
+  EXPECT_THAT(convert(input),
+              ElementsAre(std::byte{0xF0}, std::byte{0x01}, std::byte{0x02}, std::byte{0xF7}, std::byte{0xF0},
+                          std::byte{0x03}, std::byte{0x04}, std::byte{0x05}, std::byte{0xF7}));
+}
+// A "complete in one" packet with six data bytes that interrupts a System Exclusive message produces nine bytes from a
+// single UMP.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, SysexInOneEndsSysexInProgress) {
+  using namespace midi2::ump::data64;
+  auto const in_1 =
+      sysex7_in_1{}.group(0).number_of_bytes(6).data0(0x03).data1(0x04).data2(0x05).data3(0x06).data4(0x07).data5(0x08);
+  auto const input = words(sysex7_start{}.group(0).number_of_bytes(2).data0(0x01).data1(0x02), in_1);
+  EXPECT_THAT(convert(input), ElementsAre(std::byte{0xF0}, std::byte{0x01}, std::byte{0x02}, std::byte{0xF7},
+                                          std::byte{0xF0}, std::byte{0x03}, std::byte{0x04}, std::byte{0x05},
+                                          std::byte{0x06}, std::byte{0x07}, std::byte{0x08}, std::byte{0xF7}));
+}
 // A System Real Time message may appear inside a System Exclusive message, so it doesn't end it.
 // NOLINTNEXTLINE
 TEST(UMPToBytestream, RealTimeFromAnotherGroupDoesNotEndSysex) {
