@@ -22,7 +22,7 @@ each of them, so that every byte of output is 7-bit. Both classes have the same 
    The largest number of bytes that one call to ``parse_byte()`` writes: 8 for the
    encoder, 1 for the decoder.
 
-``encoder()``, ``decoder() noexcept``
+``encoder() noexcept``, ``decoder() noexcept``
    Construct an encoder or decoder ready for a new sequence.
 
 ``template <std::output_iterator<std::byte> OutputIterator> OutputIterator parse_byte(std::byte value, OutputIterator out)``
@@ -38,11 +38,12 @@ each of them, so that every byte of output is 7-bit. Both classes have the same 
    then resets itself. The decoder writes nothing.
 
 ``bool good() const``
-   For the decoder, ``false`` if one of the seven data bytes of a group had its most
-   significant bit set, which can't occur in Mcoded7. The decoder still writes a byte for
-   it. The first byte of each group isn't checked. Always ``true`` for the encoder.
+   For the decoder, ``false`` if a byte of input had its most significant bit set, which
+   can't occur in Mcoded7. This includes the first byte of each group, which holds the
+   sign bits. The decoder still writes a byte for each data byte. Always ``true`` for the
+   encoder.
 
-``void reset()``
+``void reset() noexcept``
    Discards any partial group and prepares for a new sequence. For the decoder, it also
    makes ``good()`` return ``true`` again.
 
