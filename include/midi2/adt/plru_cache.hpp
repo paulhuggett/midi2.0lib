@@ -27,6 +27,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <numeric>
 #include <type_traits>
@@ -293,14 +294,14 @@ public:
       return found_result;
     }
 
-    // Find the array member that is to be re-used by traversing the tree.
-    std::size_t const victim = plru_.oldest();
-    // The key was not found: call miss() to populate it.
+    // The key was not found: choose the member to be populated, then call miss() to populate it.
+    std::size_t const victim = this->choose_victim();
     auto& result = values_[victim].value();
-    if (keys_[victim].valid()) {
+    if (this->valid(victim)) {
       result = miss(key, index + victim);
     } else {
       std::construct_at(&result, miss(key, index + victim));
+      occupied_ |= way_bit(victim);
     }
     keys_[victim] = std::move(tag);
     plru_.touch(victim);
@@ -324,24 +325,25 @@ public:
     assert(keys_[vi].valid());
     std::destroy_at(&values_[vi].value());
     keys_[vi] = tagged_key_type{};
+    occupied_ &= static_cast<mask_type>(~way_bit(vi));
     plru_.make_oldest(vi);
     return true;
   }
   /// \brief Destroys all of the values in the set.
   constexpr void clear() noexcept {
     for (auto index = std::size_t{0}; index < Ways; ++index) {
-      if (keys_[index].valid()) {
+      if (this->valid(index)) {
         std::destroy_at(&values_[index].value());
       }
       keys_[index] = tagged_key_type{};
     }
+    occupied_ = 0;
     plru_.reset();
   }
   /// \brief Returns the number of occupied members of the set.
   /// \returns The number of occupied members of the set.
   [[nodiscard]] constexpr std::size_t size() const noexcept {
-    return static_cast<std::size_t>(
-        std::ranges::count_if(keys_, [](tagged_key_type const& v) constexpr { return v.valid(); }));
+    return static_cast<std::size_t>(std::popcount(occupied_));
   }
 
   /// \brief Checks whether a member of the set is occupied.
@@ -349,8 +351,11 @@ public:
   /// \returns True if the member is occupied.
   [[nodiscard]] constexpr bool valid(std::size_t index) const noexcept {
     assert(index < Ways);
-    return keys_[index].valid();
+    auto const result = (occupied_ & way_bit(index)) != 0U;
+    assert(result == keys_[index].valid() && "Occupancy mask and key disagree");
+    return result;
   }
+
   /// \brief Returns the key of a member of the set, excluding the bits which select the set.
   /// \param index  The index of the member [0, Ways).
   /// \returns The key with its set bits cleared. The caller must OR in the set number to obtain the full key.
@@ -374,6 +379,33 @@ public:
   }
 
 private:
+  /// \brief An unsigned integer type with a bit for each member of the set.
+  using mask_type = uinteger_t<Ways>;
+  /// \brief The value of occupied_ when every member of the set is occupied.
+  static constexpr auto all_ways =
+      static_cast<mask_type>(std::numeric_limits<mask_type>::max() >> (std::numeric_limits<mask_type>::digits - Ways));
+
+  /// \brief Returns the bit of occupied_ which records whether a member of the set is occupied.
+  /// \param index  The index of the member [0, Ways).
+  /// \returns A mask with only the bit for member \p index set.
+  [[nodiscard]] static constexpr mask_type way_bit(std::size_t const index) noexcept {
+    assert(index < Ways);
+    return static_cast<mask_type>(mask_type{1} << index);
+  }
+
+  /// \brief Chooses the member of the set to be populated when a key is not found.
+  ///
+  /// An occupied member is evicted only when the set is full. While there is an unoccupied member, the one chosen by
+  /// the PLRU tree is used if it is unoccupied; otherwise the first unoccupied member is used.
+  /// \returns The index of the member to be populated.
+  [[nodiscard]] constexpr std::size_t choose_victim() const noexcept {
+    auto const oldest = plru_.oldest();
+    if (occupied_ == all_ways || (occupied_ & way_bit(oldest)) == 0U) {
+      return oldest;
+    }
+    return static_cast<std::size_t>(std::countr_one(occupied_));
+  }
+
   /// Search the keys_ array for the key specified by \p tk.
   ///
   /// \param tk The key for which the function will search
@@ -385,6 +417,8 @@ private:
   std::array<tagged_key_type, Ways> keys_{};
   std::array<aligned_storage<MappedType>, Ways> values_{};
   tree<Ways> plru_{};
+  /// \brief Bit n is set if member n of the set is occupied. Matches the valid bits of keys_.
+  mask_type occupied_ = 0;
 };
 
 }  // end namespace details
@@ -543,8 +577,9 @@ public:
   constexpr friend bool operator==(plru_cache const&, plru_cache const&) = delete;
 
   /// Searches the cache for \p key and returns a reference to its value if present and valid. If the key is present
-  /// but \p valid returns false for its value, \p miss is called to replace the value. If the key is not present, the
-  /// likely least recently used member of the key's set is evicted then \p miss is called to instantiate the value.
+  /// but \p valid returns false for its value, \p miss is called to replace the value. If the key is not present,
+  /// \p miss is called to instantiate the value in an unoccupied entry of the key's set. If every entry of the set is
+  /// occupied, the likely least recently used member of the set is evicted to make room.
   ///
   /// \tparam MissFn  The type of the function called to instantiate a value in the cache.
   /// \tparam ValidFn  The type of the function called to check the validity of a value in the cache.
@@ -566,9 +601,9 @@ public:
   }
 
   /// Searches the cache for the \p key and returns a reference to it if present. If not present
-  /// and the cache is fully occupied, the likely least recently used value is evicted from the
-  /// cache then the \p miss function is called to instantiate the mapped type associated with
-  /// \p key. This value is then stored in the cache.
+  /// and every entry of the key's set is occupied, the likely least recently used value in that
+  /// set is evicted from the cache. The \p miss function is then called to instantiate the mapped
+  /// type associated with \p key. This value is then stored in the cache.
   ///
   /// \tparam MissFn  The type of the function called to instantiate a value in the cache.
   /// \param key  Key value of the element to search for.
@@ -619,7 +654,7 @@ public:
   [[nodiscard]] constexpr const_iterator begin() const noexcept { return {this, this->first_valid()}; }
   /// Returns a const iterator to the beginning
   /// \returns An iterator to the first occupied entry, or cend() if the cache is empty.
-  [[nodiscard]] constexpr const_iterator cbegin() noexcept { return {this, this->first_valid()}; }
+  [[nodiscard]] constexpr const_iterator cbegin() const noexcept { return {this, this->first_valid()}; }
 
   /// Returns an iterator to the end
   /// \returns An iterator past the last entry.
@@ -629,7 +664,7 @@ public:
   [[nodiscard]] constexpr const_iterator end() const noexcept { return iterator_type{this}; }
   /// Returns a const iterator to the end
   /// \returns An iterator past the last entry.
-  [[nodiscard]] constexpr const_iterator cend() noexcept { return iterator_type{this}; }
+  [[nodiscard]] constexpr const_iterator cend() const noexcept { return iterator_type{this}; }
 
   /// \returns The maximum possible number of elements that can be held by the cache.
   [[nodiscard]] constexpr std::size_t max_size() const noexcept { return Sets * Ways; }
