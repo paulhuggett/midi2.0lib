@@ -133,34 +133,37 @@ private:
     }
 
     /// \brief Records the most recent Bank Select MSB and LSB values received on a channel.
+    ///
+    /// As for other 14-bit controllers in MIDI 1.0, either half may be sent alone: a half that hasn't been received
+    /// is 0, and an MSB resets the LSB to 0.
     struct bank {
-      std::uint8_t msb_valid : 1 = false;  ///< True if a Bank Select MSB value has been received.
-      std::uint8_t msb : 7 = 0;            ///< Set by bank_select control
-      std::uint8_t lsb_valid : 1 = false;  ///< True if a Bank Select LSB value has been received.
-      std::uint8_t lsb : 7 = 0;            ///< Set by bank_select_lsb control
+      std::uint8_t valid : 1 = false;  ///< True if a Bank Select MSB or LSB value has been received.
+      std::uint8_t msb : 7 = 0;        ///< Set by bank_select control
+      std::uint8_t lsb : 7 = 0;        ///< Set by bank_select_lsb control
+      std::uint8_t : 1;
 
-      /// \brief Records a Bank Select MSB value.
+      /// \brief Records a Bank Select MSB value and resets the LSB to 0.
       /// \param value  The 7-bit Bank Select MSB value.
       constexpr void set_msb(std::uint8_t const value) noexcept {
         assert(value < 0x80);
         msb = value;
-        msb_valid = true;
+        lsb = 0;
+        valid = true;
       }
       /// \brief Records a Bank Select LSB value.
       /// \param value  The 7-bit Bank Select LSB value.
       constexpr void set_lsb(std::uint8_t const value) noexcept {
         assert(value < 0x80);
         lsb = value;
-        lsb_valid = true;
+        valid = true;
       }
-      /// \brief Returns true if both the Bank Select MSB and LSB values have been received.
-      /// \returns True if both the Bank Select MSB and LSB values have been received.
-      [[nodiscard]] constexpr bool is_valid() const noexcept { return lsb_valid && msb_valid; }
+      /// \brief Returns true if a Bank Select MSB or LSB value has been received.
+      /// \returns True if a Bank Select MSB or LSB value has been received.
+      [[nodiscard]] constexpr bool is_valid() const noexcept { return valid; }
       /// \brief Forgets any recorded Bank Select values.
       constexpr void reset() noexcept {
-        msb_valid = false;
+        valid = false;
         msb = 0;
-        lsb_valid = false;
         lsb = 0;
       }
     };
