@@ -122,6 +122,10 @@ concept unaligned_copyable = alignof(T) == 1 && std::is_trivially_copyable_v<T>;
 /// \note Once a message has been dispatched, any further bytes are discarded until reset() is called to prepare the
 ///   dispatcher for the next message.
 ///
+/// Each byte must be a 7-bit System Exclusive data byte. If a byte with its most significant bit set is received, the
+/// message is malformed: it is abandoned without a handler being called (except property_exchange_stream.abort() if a
+/// streamed Property Exchange message is in progress) and the rest of its bytes are discarded until reset() is called.
+///
 /// If the configuration satisfies ci_dispatcher_stream_config, Property Exchange messages which carry header and
 /// property data are passed to its property_exchange_stream member in pieces of at most config_type::buffer_size bytes.
 /// Otherwise, each message must fit in the buffer.
@@ -223,7 +227,8 @@ public:
 
   /// \brief Processes a byte of a MIDI-CI message.
   ///
-  /// When the byte completes a message, the corresponding handler is called.
+  /// When the byte completes a message, the corresponding handler is called. A byte with its most significant bit set
+  /// abandons the message.
   ///
   /// \param s7  The byte.
   void dispatch(std::byte s7);
@@ -262,6 +267,7 @@ private:
 
   void discard();
   void overflow();
+  void abandon_message();
 
   constexpr void header();
   // "Management" messages
@@ -1104,6 +1110,17 @@ void ci_dispatcher<Config>::overflow() {
   this->abandon_stream();
   auto& c = this->config();
   c.system.buffer_overflow(c.context);
+  this->abandon_message();
+}
+
+// abandon message
+// ~~~~~~~~~~~~~~~
+/// Abandons the message being received: any streamed Property Exchange message is aborted and the remaining bytes are
+/// discarded until reset() is called.
+template <typename Config>
+  requires ci_dispatcher_config<std::unwrap_reference_t<Config>>
+void ci_dispatcher<Config>::abandon_message() {
+  this->abandon_stream();
   count_ = 0;
   pos_ = 0;
   consumer_ = &ci_dispatcher::discard;
@@ -1114,6 +1131,12 @@ void ci_dispatcher<Config>::overflow() {
 template <typename Config>
   requires ci_dispatcher_config<std::unwrap_reference_t<Config>>
 void ci_dispatcher<Config>::dispatch(std::byte const s7) {
+  // Every byte of a MIDI-CI message is a 7-bit System Exclusive data byte. A byte with its most significant bit set
+  // can't be part of a well-formed message, so the message is abandoned without calling a handler.
+  if ((s7 & std::byte{0x80}) != std::byte{0}) {
+    this->abandon_message();
+    return;
+  }
   if (count_ > 0) {
     if (pos_ >= buffer_.size()) {
       this->overflow();

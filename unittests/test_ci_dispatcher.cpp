@@ -416,6 +416,52 @@ TEST_F(CIDispatcher, ResetAfterOverflow) {
   processor_.reset();
   this->dispatch_ci(group, hdr, endpoint);
 }
+// Every byte of a MIDI-CI message is a 7-bit System Exclusive data byte. A System Real Time byte such as 0xF8 (Timing
+// Clock) can appear in the middle of a System Exclusive message in a MIDI 1.0 bytestream. If it is passed to the
+// dispatcher, the message is abandoned without a handler being called.
+// NOLINTNEXTLINE
+TEST_F(CIDispatcher, HighBitByteInHeaderAbandonsMessage) {
+  constexpr auto group = 0x01_u8;
+  constexpr auto receiver_muid = midi2::ci::muid{0x012345EFU};
+  constexpr header hdr{.device_id = 0x7F_b7, .version = 1_b7, .remote_muid = sender_muid_, .local_muid = receiver_muid};
+  constexpr midi2::ci::endpoint endpoint{.status = 0b0101010_b7};
+
+  EXPECT_CALL(config_.system, check_muid(config_.context, group, receiver_muid)).WillRepeatedly(Return(true));
+  EXPECT_CALL(config_.management, endpoint(config_.context, hdr, endpoint)).Times(1);
+
+  processor_.set_group(group);
+  processor_.set_device_id(hdr.device_id);
+  auto message = make_message(hdr, endpoint);
+  message.insert(message.begin() + 6, 0xF8_b);  // Within the source MUID.
+  std::ranges::for_each(message, [this](std::byte const b) { processor_.dispatch(b); });
+
+  // The next message is received normally.
+  processor_.reset();
+  std::ranges::for_each(make_message(hdr, endpoint), [this](std::byte const b) { processor_.dispatch(b); });
+}
+// NOLINTNEXTLINE
+TEST_F(CIDispatcher, HighBitByteInBodyAbandonsMessage) {
+  constexpr auto group = 0x01_u8;
+  constexpr auto receiver_muid = midi2::ci::muid{0x012345EFU};
+  constexpr header hdr{.device_id = 0x7F_b7, .version = 1_b7, .remote_muid = sender_muid_, .local_muid = receiver_muid};
+  constexpr auto information = std::array{'1'_b7, '2'_b7, '3'_b7};
+  midi2::ci::endpoint_reply const reply{.status = 0_b7, .information = information};
+  constexpr midi2::ci::endpoint endpoint{.status = 0b0101010_b7};
+
+  EXPECT_CALL(config_.system, check_muid(config_.context, group, receiver_muid)).WillRepeatedly(Return(true));
+  EXPECT_CALL(config_.management, endpoint(config_.context, hdr, endpoint)).Times(1);
+
+  processor_.set_group(group);
+  processor_.set_device_id(hdr.device_id);
+  auto message = make_message(hdr, reply);
+  // make_message() appends a stray byte: insert 0xF8 between the second and third bytes of the information field.
+  message.insert(message.end() - 2, 0xF8_b);
+  std::ranges::for_each(message, [this](std::byte const b) { processor_.dispatch(b); });
+
+  // The next message is received normally.
+  processor_.reset();
+  std::ranges::for_each(make_message(hdr, endpoint), [this](std::byte const b) { processor_.dispatch(b); });
+}
 // NOLINTNEXTLINE
 TEST_F(CIDispatcher, Ack) {
   constexpr auto group = 0x01_u8;
@@ -1346,6 +1392,28 @@ TEST_F(CIDispatcherStream, ResetPartWayThroughCallsAbort) {
   EXPECT_EQ(config_.property_exchange_stream.events.size(), events);
 
   // The next message is received in full.
+  config_.property_exchange_stream.clear();
+  this->dispatch(message);
+  EXPECT_EQ(config_.property_exchange_stream.last_event(), "end");
+  EXPECT_EQ(config_.property_exchange_stream.data_text, data_json);
+}
+// NOLINTNEXTLINE
+TEST_F(CIDispatcherStream, HighBitByteCallsAbort) {
+  using set = midi2::ci::property_exchange::set;
+  auto const header_json = std::string{R"({"resource":"X-Big"})"};
+  auto const data_json = make_json(200);
+  auto const message = make_message(
+      set::make(midi2::ci::property_exchange::chunk_info{1_b14, 1_b14}, 5_b7, header_json, bytes(data_json)));
+
+  // Insert a Timing Clock byte part-way through the property data.
+  auto with_clock = message;
+  with_clock.insert(with_clock.end() - 50, 0xF8_b);
+  this->dispatch(with_clock);
+  EXPECT_EQ(config_.property_exchange_stream.last_event(), "abort");
+  EXPECT_THAT(config_.property_exchange_stream.events, testing::Not(testing::Contains("end")));
+
+  // The next message is received in full.
+  processor_.reset();
   config_.property_exchange_stream.clear();
   this->dispatch(message);
   EXPECT_EQ(config_.property_exchange_stream.last_event(), "end");

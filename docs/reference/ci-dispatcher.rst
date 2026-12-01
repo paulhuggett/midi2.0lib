@@ -96,6 +96,14 @@ Members
    received so far complete the message, its handler is called. After that, every byte is
    discarded until ``reset()`` is called.
 
+   Every byte of a MIDI-CI message is a 7-bit data byte. If ``b`` has its most
+   significant bit set, the message is malformed: it is abandoned without a handler
+   being called, and every byte is discarded until ``reset()`` is called. If a streamed
+   Property Exchange message is abandoned, the ``property_exchange_stream`` backend's
+   ``abort()`` handler is called. This includes a System Real Time byte, such as ``F8``,
+   that appears in a System Exclusive message in a MIDI 1.0 bytestream, so remove those
+   before passing the message's bytes to ``dispatch()``.
+
 ``constexpr void reset()``
    Prepares the dispatcher for a new message, abandoning any message that is partly
    received. If a streamed Property Exchange message is abandoned, the
