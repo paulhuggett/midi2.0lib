@@ -1,9 +1,9 @@
 Convert text to and from MIDI-CI 7-bit text
 ===========================================
 
-Text in a MIDI-CI message, such as the JSON of a Property Exchange header, must be 7-bit.
-Characters outside ASCII are written as JSON-style ``\uXXXX`` escapes, using a UTF-16
-surrogate pair if necessary. midi2 provides this conversion as two specializations of
+Text in a MIDI-CI message, such as a string value in the JSON of a Property Exchange
+header, must be 7-bit. Characters outside ASCII are written as JSON-style ``\uXXXX``
+escapes, using a UTF-16 surrogate pair if necessary. midi2 provides this conversion as two specializations of
 icubaby's ``transcoder`` class template, so they are used in the same way as icubaby's
 own transcoders:
 
@@ -22,8 +22,12 @@ How it works
 ------------
 
 * ``midi2::transcoder<char8_t, char>`` converts UTF-8 to 7-bit text. The input type can
-  also be ``char16_t`` or ``char32_t``. ASCII characters are copied, except that a
-  backslash is written as ``\\``; every other code point becomes ``\uXXXX``.
+  also be ``char16_t`` or ``char32_t``. The output is the contents of a JSON string
+  value: put it between quotation marks. ASCII characters are copied, except that a
+  quotation mark, a backslash, and the control characters are escaped as JSON requires
+  (for example, ``\"``, ``\\``, and ``\n``); every other code point becomes
+  ``\uXXXX``. Don't use it to encode a whole JSON document, whose quotation marks would
+  be escaped too.
 * ``midi2::transcoder<char, char8_t>`` converts 7-bit text to UTF-8, ``char16_t``, or
   ``char32_t``. It decodes the JSON escapes ``\"``, ``\\``, ``\/``, ``\b``, ``\f``,
   ``\n``, ``\r``, ``\t``, and ``\uXXXX``.
