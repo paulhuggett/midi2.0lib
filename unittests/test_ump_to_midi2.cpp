@@ -35,7 +35,7 @@ namespace {
 
 template <std::ranges::input_range Range> std::vector<std::uint32_t> convert(Range const& input) {
   std::vector<std::uint32_t> output;
-  midi2::ump::ump_to_midi2 ump2m2{0};
+  midi2::ump::ump_to_midi2 ump2m2;
   for (auto const message : input) {
     ump2m2.push(message);
     while (!ump2m2.empty()) {
@@ -622,7 +622,7 @@ TEST_F(UMPToMidi2PN, FlushSendsHeldValue) {
   send(rpn_lsb, 0x02);
   send(data_entry_msb, 0x03);
 
-  midi2::ump::ump_to_midi2 ump2m2{0};
+  midi2::ump::ump_to_midi2 ump2m2;
   std::vector<std::uint32_t> output;
   auto const drain = [&] {
     while (!ump2m2.empty()) {
@@ -767,12 +767,9 @@ TEST(UMPToMidi2PassThroughExtras, Text) {
   EXPECT_THAT(output, ElementsAreArray(input));
 }
 
-void NeverCrashes(std::uint8_t group, std::vector<std::uint32_t> const& packets) {
-  if (group > 0xF) {
-    return;
-  }
+void NeverCrashes(std::vector<std::uint32_t> const& packets) {
   // This test simply gets ump_to_midi2 to consume a random buffer.
-  midi2::ump::ump_to_midi2 ump2m2{group};
+  midi2::ump::ump_to_midi2 ump2m2;
   for (auto const b : packets) {
     ump2m2.push(b);
     while (!ump2m2.empty()) {
@@ -786,7 +783,7 @@ void NeverCrashes(std::uint8_t group, std::vector<std::uint32_t> const& packets)
 FUZZ_TEST(UMPToMidi2Fuzz, NeverCrashes);
 #endif
 TEST(UMPToMidi2Fuzz, Empty) {
-  NeverCrashes(0, {});
+  NeverCrashes({});
 }
 
 /// Pops all of the words that are waiting in a translator's output.
@@ -810,7 +807,7 @@ TEST(UMPToMidi2, CopyConstructHasIndependentOutput) {
   auto const [tune_request] = midi2::ump::system::tune_request{};
   auto const [sysex0, sysex1] = midi2::ump::data64::sysex7_in_1{}.number_of_bytes(1).data0(0x7D);
 
-  midi2::ump::ump_to_midi2 original{0};
+  midi2::ump::ump_to_midi2 original;
   original.push(std::uint32_t{tune_request});
   original.push(std::uint32_t{sysex0});  // The first half of a two-word message.
 
@@ -831,7 +828,7 @@ TEST(UMPToMidi2, CopyConstructHasIndependentOutput) {
 // NOLINTNEXTLINE
 TEST(UMPToMidi2, MoveConstruct) {
   auto const [tune_request] = midi2::ump::system::tune_request{};
-  midi2::ump::ump_to_midi2 original{0};
+  midi2::ump::ump_to_midi2 original;
   original.push(std::uint32_t{tune_request});
   midi2::ump::ump_to_midi2 moved{std::move(original)};
   EXPECT_THAT(drain(moved), ElementsAre(std::uint32_t{tune_request}));
@@ -841,7 +838,7 @@ TEST(UMPToMidi2, MoveConstruct) {
 // reset() discards a partly received multi-word message, so it can't corrupt the next input.
 // NOLINTNEXTLINE
 TEST(UMPToMidi2, ResetDiscardsPartialMessage) {
-  midi2::ump::ump_to_midi2 ump2m2{0};
+  midi2::ump::ump_to_midi2 ump2m2;
   ump2m2.push(std::uint32_t{0x30167E7F});  // The first word of a two-word SysEx7 packet.
   ump2m2.reset();
   ump2m2.push(std::uint32_t{0x20903C40});  // A MIDI 1.0 Note On.
