@@ -273,7 +273,7 @@ template <typename Config>
 void ump_dispatcher<Config>::system_message() {
   constexpr auto size = ump_message_size(message_type::system);
   auto const span = std::span<std::uint32_t, size>{message_.data(), size};
-  assert(pos_ == span.size());
+  assert(pos_ == size);
 
   using enum mt::system_crt;
   auto& c = this->config();
@@ -298,9 +298,9 @@ void ump_dispatcher<Config>::system_message() {
 template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::m1cvm_message() {
-  constexpr auto size = ump_message_size(message_type::system);
+  constexpr auto size = ump_message_size(message_type::m1cvm);
   auto const span = std::span<std::uint32_t, size>{message_.data(), size};
-  assert(pos_ == span.size());
+  assert(pos_ == size);
 
   using enum mt::m1cvm;
   auto& c = this->config();
@@ -342,8 +342,9 @@ void ump_dispatcher<Config>::data64_message() {
 template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::m2cvm_message() {
-  static_assert(message_size<message_type::m2cvm>() == 2);
-  auto const span = std::span<std::uint32_t, 2>{message_.data(), 2};
+  constexpr auto size = ump_message_size(message_type::m2cvm);
+  auto const span = std::span<std::uint32_t, size>{message_.data(), size};
+  assert(pos_ == size);
   using enum mt::m2cvm;
   auto& c = this->config();
   switch (static_cast<mt::m2cvm>((message_[0] >> 20) & 0xF)) {
@@ -421,10 +422,10 @@ void ump_dispatcher<Config>::stream_message() {
   using stream::product_instance_id_notification;
   using stream::start_of_clip;
 
-  static_assert(ump_message_size(message_type::stream) == 4);
-  assert(pos_ >= ump_message_size(message_type::stream));
+  constexpr auto size = ump_message_size(message_type::stream);
+  assert(pos_ == size);
   auto& c = this->config();
-  auto const span = std::span<std::uint32_t, 4>{message_.data(), 4};
+  auto const span = std::span<std::uint32_t, size>{message_.data(), size};
   switch (static_cast<mt::stream>((message_[0] >> 16) & ((std::uint32_t{1} << 10) - 1U))) {
     // 7.1.1 Endpoint Discovery Message
   case mt::stream::endpoint_discovery:
@@ -481,10 +482,10 @@ void ump_dispatcher<Config>::stream_message() {
 template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::data128_message() {
-  static_assert(ump_message_size(message_type::stream) == 4);
-  assert(pos_ >= ump_message_size(message_type::stream));
+  constexpr auto size = ump_message_size(message_type::data128);
+  assert(pos_ == size);
 
-  auto const span = std::span<std::uint32_t, 4>{message_.data(), 4};
+  auto const span = std::span<std::uint32_t, size>{message_.data(), size};
   using enum mt::data128;
   auto& c = this->config();
   switch (static_cast<mt::data128>((message_[0] >> 20) & 0x0F)) {
@@ -503,10 +504,10 @@ void ump_dispatcher<Config>::data128_message() {
 template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::flex_data_message() {
-  static_assert(ump_message_size(message_type::stream) == 4);
-  assert(pos_ >= ump_message_size(message_type::stream));
+  constexpr auto size = ump_message_size(message_type::flex_data);
+  assert(pos_ == size);
 
-  auto const span = std::span<std::uint32_t, 4>{message_.data(), 4};
+  auto const span = std::span<std::uint32_t, size>{message_.data(), size};
   auto const status_bank = (message_[0] >> 8) & 0xFF;
   auto& c = this->config();
   // Status banks 0x01 (Metadata Text) and 0x02 (Performance Text Events) use the Text Messages Common Format. Banks
