@@ -363,6 +363,40 @@ TEST(UMPTypesFlexDataSetChordName, TonicSharpsFlatsOutsideEnumerationIsInvalid) 
   EXPECT_FALSE(midi2::ump::check(message));
 }
 
+// M2-104-UM section 7.5.8, table 13: the tonic may be double sharp to double flat. Every other value is reserved.
+TEST(UMPTypesFlexDataSetChordName, TonicSharpsFlatsDoubleFlatToDoubleSharpAreValid) {
+  using midi2::ump::flex_data::note;
+  using midi2::ump::flex_data::set_chord_name;
+  using midi2::ump::flex_data::sharps_flats;
+  for (auto const sf : {sharps_flats::double_flat, sharps_flats::flat, sharps_flats::natural, sharps_flats::sharp,
+                        sharps_flats::double_sharp}) {
+    SCOPED_TRACE(std::to_underlying(sf));
+    EXPECT_TRUE(midi2::ump::check(set_chord_name{}.group(0).tonic_sharps_flats(sf).chord_tonic(note::c)));
+  }
+}
+
+TEST(UMPTypesFlexDataSetChordName, TonicSharpsFlatsChordTonicIsInvalid) {
+  using midi2::ump::flex_data::note;
+  using midi2::ump::flex_data::set_chord_name;
+  using midi2::ump::flex_data::sharps_flats;
+  // -8 means "same as the chord tonic", which is only meaningful for the bass note.
+  auto const message = set_chord_name{}.group(0).tonic_sharps_flats(sharps_flats::chord_tonic).chord_tonic(note::c);
+  EXPECT_FALSE(midi2::ump::check(message));
+}
+
+// M2-104-UM section 7.5.8: a bass sharps/flats value of -8 means that the bass note is the same as the chord tonic.
+TEST(UMPTypesFlexDataSetChordName, BassSharpsFlatsChordTonicIsValid) {
+  using midi2::ump::flex_data::note;
+  using midi2::ump::flex_data::set_chord_name;
+  using midi2::ump::flex_data::sharps_flats;
+  auto const message = set_chord_name{}
+                           .group(0)
+                           .chord_tonic(note::c)
+                           .bass_sharps_flats(sharps_flats::chord_tonic)
+                           .bass_note(note::unknown);
+  EXPECT_TRUE(midi2::ump::check(message));
+}
+
 // M2-104-UM Figure 51: the low byte of word 0 is option flags (bits 7-2), D (bit 1), S (bit 0).
 TEST(UMPTypesM2CVMPerNoteManagement, FlagsAreIndependent) {
   using per_note_management = midi2::ump::m2cvm::per_note_management;
