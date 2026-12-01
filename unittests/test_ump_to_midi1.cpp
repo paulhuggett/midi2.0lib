@@ -671,6 +671,80 @@ static_assert(!std::is_move_constructible_v<midi2::ump::to_midi1>);
 static_assert(!std::is_copy_assignable_v<midi2::ump::to_midi1>);
 static_assert(!std::is_move_assignable_v<midi2::ump::to_midi1>);
 
+// M2-104 section 3.2.1.2: a UMP MIDI 1.0 Protocol device may use Utility, SysEx8 and Mixed Data Set, Flex Data, and
+// UMP Stream messages, so they are passed through unchanged.
+template <typename T> class UMPToMIDI1PassThrough : public testing::Test {
+public:
+  static std::vector<std::uint32_t> words(T const& message) {
+    std::vector<std::uint32_t> result;
+    midi2::ump::apply(message, [&result](std::uint32_t const v) {
+      result.push_back(v);
+      return false;
+    });
+    return result;
+  }
+};
+// clang-format off
+using PassThroughTypes = ::testing::Types<
+  midi2::ump::utility::jr_clock,
+  midi2::ump::utility::jr_timestamp,
+  midi2::ump::utility::delta_clockstamp_tpqn,
+  midi2::ump::utility::delta_clockstamp,
+
+  midi2::ump::data128::sysex8_in_1,
+  midi2::ump::data128::sysex8_start,
+  midi2::ump::data128::sysex8_continue,
+  midi2::ump::data128::sysex8_end,
+  midi2::ump::data128::mds_header,
+  midi2::ump::data128::mds_payload,
+
+  midi2::ump::stream::endpoint_discovery,
+  midi2::ump::stream::endpoint_info_notification,
+  midi2::ump::stream::device_identity_notification,
+  midi2::ump::stream::endpoint_name_notification,
+  midi2::ump::stream::product_instance_id_notification,
+  midi2::ump::stream::jr_configuration_request,
+  midi2::ump::stream::jr_configuration_notification,
+  midi2::ump::stream::function_block_discovery,
+  midi2::ump::stream::function_block_info_notification,
+  midi2::ump::stream::function_block_name_notification,
+  midi2::ump::stream::start_of_clip,
+  midi2::ump::stream::end_of_clip,
+
+  midi2::ump::flex_data::set_tempo,
+  midi2::ump::flex_data::set_time_signature,
+  midi2::ump::flex_data::set_metronome,
+  midi2::ump::flex_data::set_key_signature,
+  midi2::ump::flex_data::set_chord_name
+  >;
+// clang-format on
+TYPED_TEST_SUITE(UMPToMIDI1PassThrough, PassThroughTypes);
+// NOLINTNEXTLINE
+TYPED_TEST(UMPToMIDI1PassThrough, PassThrough) {
+  auto const input = this->words(TypeParam{});
+  EXPECT_THAT(convert(input), ContainerEq(input));
+}
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, TextPassesThrough) {
+  auto const message =
+      midi2::ump::flex_data::text_common{}.group(0).form(0).address(1).status_bank(1).status(1).data0('M').data1('I');
+  auto const input = std::array{std::uint32_t{get<0>(message)}, std::uint32_t{get<1>(message)},
+                                std::uint32_t{get<2>(message)}, std::uint32_t{get<3>(message)}};
+  EXPECT_THAT(convert(input), ElementsAreArray(input));
+}
+// A NOOP carries no information, so it is discarded.
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, NoopIsDiscarded) {
+  constexpr auto input = std::array{std::uint32_t{0x00000000}};
+  EXPECT_THAT(convert(input), testing::IsEmpty());
+}
+// A Utility message with a reserved status is discarded.
+// NOLINTNEXTLINE
+TEST(UMPToMIDI1, ReservedUtilityIsDiscarded) {
+  constexpr auto input = std::array{std::uint32_t{0x00F00000}};
+  EXPECT_THAT(convert(input), testing::IsEmpty());
+}
+
 // reset() discards a partly received multi-word message, so it can't corrupt the next input.
 // NOLINTNEXTLINE
 TEST(UMPToMIDI1, ResetDiscardsPartialMessage) {
