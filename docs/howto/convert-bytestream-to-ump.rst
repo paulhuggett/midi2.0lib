@@ -23,7 +23,7 @@ How it works
 
 * The constructor's argument is the UMP group of every message that the translator
   produces. ``set_group()`` changes it, but also discards any message that is partly
-  received.
+  received, and ``get_group()`` returns it.
 * Channel Voice messages become MIDI 1.0 Channel Voice UMP messages (message type 0x2),
   and System Common and System Real Time messages become System messages (message type
   0x1). Running status is supported for Channel Voice messages.

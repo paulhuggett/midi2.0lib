@@ -25,9 +25,8 @@
 namespace {
 
 template <std::ranges::input_range Range>
-std::vector<std::byte> convert(Range const& range, std::uint16_t group_filter = 0) {
-  midi2::bytestream::to_bytestream ump2bs;
-  ump2bs.group_filter(group_filter);
+std::vector<std::byte> convert(Range const& range, std::uint16_t group_bitmap = 0) {
+  midi2::bytestream::to_bytestream ump2bs{group_bitmap};
 
   std::vector<std::byte> output;
   for (auto const ump : range) {
@@ -591,11 +590,33 @@ TEST(UMPToBytestream, ConstructorZeroSelectsEveryGroup) {
 // NOLINTNEXTLINE
 TEST(UMPToBytestream, ResetKeepsGroupFilter) {
   midi2::bytestream::to_bytestream ump2bs;
-  ump2bs.group_filter(std::uint16_t{1U << 1});
+  ump2bs.set_group_filter(std::uint16_t{1U << 1});
   ump2bs.reset();
   ump2bs.push(std::uint32_t{0x20903C40});  // A MIDI 1.0 Note On in group 0.
   ump2bs.push(std::uint32_t{0x21903C41});  // A MIDI 1.0 Note On in group 1.
   EXPECT_THAT(drain(ump2bs), ElementsAre(midi2::to_byte(note_on), std::byte{0x3C}, std::byte{0x41}));
+}
+// set_group_filter() resets the translator, so it forgets the running status.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, SetGroupFilterResets) {
+  midi2::bytestream::to_bytestream ump2bs;
+  ump2bs.push(std::uint32_t{0x21903C40});  // A MIDI 1.0 Note On in group 1.
+  EXPECT_THAT(drain(ump2bs), ElementsAre(midi2::to_byte(note_on), std::byte{0x3C}, std::byte{0x40}));
+  ump2bs.set_group_filter(std::uint16_t{1U << 1});
+  ump2bs.push(std::uint32_t{0x21903C40});
+  EXPECT_THAT(drain(ump2bs), ElementsAre(midi2::to_byte(note_on), std::byte{0x3C}, std::byte{0x40}));
+}
+// get_group_filter() returns the bitmap. Every group is 0xFFFF.
+// NOLINTNEXTLINE
+TEST(UMPToBytestream, GetGroupFilter) {
+  midi2::bytestream::to_bytestream ump2bs;
+  EXPECT_EQ(ump2bs.get_group_filter(), 0xFFFFU);
+  ump2bs.set_group_filter(std::uint16_t{0b0110});
+  EXPECT_EQ(ump2bs.get_group_filter(), 0b0110U);
+  ump2bs.set_group_filter(std::uint16_t{0});
+  EXPECT_EQ(ump2bs.get_group_filter(), 0xFFFFU);
+  midi2::bytestream::to_bytestream const ump2bs2{std::uint16_t{0b1000}};
+  EXPECT_EQ(ump2bs2.get_group_filter(), 0b1000U);
 }
 
 }  // end anonymous namespace

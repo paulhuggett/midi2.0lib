@@ -114,8 +114,15 @@ Members
 ``constexpr void set_device_id(b7 device_id) noexcept``
    Sets the Device ID that the dispatcher puts in the header that it passes to handlers.
 
+``constexpr b7 get_device_id() const noexcept``
+   Returns the Device ID that the dispatcher puts in the header that it passes to
+   handlers.
+
 ``constexpr void set_group(std::uint8_t group) noexcept``
    Sets the group that the dispatcher passes to ``check_muid()``.
+
+``constexpr std::uint8_t get_group() const noexcept``
+   Returns the group that the dispatcher passes to ``check_muid()``.
 
 ``config_type& config() noexcept`` and ``config_type const& config() const noexcept``
    Return the configuration.

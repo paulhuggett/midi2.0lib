@@ -87,7 +87,7 @@ public:
   /// \brief Constructs a translator which passes only messages from the specified groups.
   /// \param group_bitmap  A bitmap indicating which groups should be included in the output: bit \e n selects group
   ///   \e n. A value of 0 selects every group.
-  explicit constexpr to_bytestream(std::uint16_t const group_bitmap) noexcept { this->group_filter(group_bitmap); }
+  explicit constexpr to_bytestream(std::uint16_t const group_bitmap) noexcept { this->set_group_filter(group_bitmap); }
   /// \brief Constructs a translator with the same state as \p other.
   /// \param other  The translator to be copied.
   constexpr to_bytestream(to_bytestream const& other) : context_{other.context_}, dispatcher_{other.dispatcher_} {
@@ -122,12 +122,20 @@ public:
   /// \param ump  The word of input to be translated
   void push(input_type const ump) { dispatcher_.dispatch(ump); }
 
-  /// \brief Filter the output to only include messages from the specified groups
+  /// \brief Resets the translator, then filters the output to include only messages from the specified groups.
+  ///
+  /// Any in-flight messages are lost.
+  ///
   /// \param group_bitmap  A bitmap indicating which groups should be included in the output: bit \e n selects group
   ///   \e n. A value of 0 selects every group.
-  constexpr void group_filter(std::uint16_t const group_bitmap) noexcept {
+  constexpr void set_group_filter(std::uint16_t const group_bitmap) noexcept {
+    this->reset();
     context_.only_groups = group_bitmap == 0 ? std::uint16_t{0xFFFF} : group_bitmap;
   }
+  /// \brief Returns the group filter.
+  /// \returns A bitmap in which bit \e n is set if messages from group \e n are included in the output. If every group
+  ///   is selected, the value is 0xFFFF.
+  [[nodiscard]] constexpr std::uint16_t get_group_filter() const noexcept { return context_.only_groups; }
   /// \brief Restore the translator to its original state.
   ///
   /// Any in-flight messages are lost. The group filter is unchanged.

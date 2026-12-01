@@ -20,8 +20,9 @@ How it works
 ------------
 
 * The constructor takes a bitmap in which bit *n* selects group *n*. Messages in the
-  other groups are discarded, like the third Note On here. ``group_filter()`` changes
-  the selection later; ``reset()`` doesn't change it. By default, every group is
+  other groups are discarded, like the third Note On here. ``set_group_filter()``
+  changes the selection later, and ``get_group_filter()`` returns it; ``reset()``
+  doesn't change it. By default, every group is
   selected, and the messages of all of the groups are merged into one bytestream.
 * Running status is used for Channel Voice messages, so the second Note On has no status
   byte. A System Common message cancels running status. A System Real Time message

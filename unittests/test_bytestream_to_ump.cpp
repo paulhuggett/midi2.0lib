@@ -138,6 +138,16 @@ TEST(BytestreamToUMP, Reset) {
   EXPECT_TRUE(bs2ump.empty());
 }
 
+// NOLINTNEXTLINE
+TEST(BytestreamToUMP, GetGroup) {
+  midi2::bytestream::to_ump bs2ump;
+  EXPECT_EQ(bs2ump.get_group(), 0U);
+  bs2ump.set_group(7U);
+  EXPECT_EQ(bs2ump.get_group(), 7U);
+  midi2::bytestream::to_ump const bs2ump5{5U};
+  EXPECT_EQ(bs2ump5.get_group(), 5U);
+}
+
 TEST(BytestreamToUMP, ResetKeepsConstructorGroup) {
   midi2::bytestream::to_ump bs2ump{5U};
   bs2ump.reset();
