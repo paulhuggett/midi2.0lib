@@ -93,7 +93,8 @@ For each byte of input there are at most four words of output.
 
 ``constexpr void reset() noexcept``
    Discards any waiting output and any partly received System Exclusive message, forgets
-   the running status, and selects every group.
+   the running status and the System Exclusive message in progress, and selects every
+   group.
 
 Translation:
 
@@ -103,8 +104,15 @@ Translation:
 * A System message becomes the equivalent bytestream message. A System Common message
   cancels running status; a System Real Time message doesn't.
 * A sequence of SysEx7 packets becomes ``F0``, the data bytes, and ``F7``. A Continue or
-  End packet is discarded unless the last status byte output was the ``F0`` of a Start
-  packet. A "complete in one" packet with no data bytes is discarded.
+  End packet is discarded unless it continues the System Exclusive message in progress,
+  which was started by a Start packet from the same group. A "complete in one" packet
+  with no data bytes is discarded.
+* UMPs from different groups may be interleaved, but a bytestream can carry only one
+  System Exclusive message at a time. While one group's message is in progress, SysEx7
+  packets from the other groups are discarded. A Channel Voice or System Common message
+  from another group ends the message in progress with ``F7`` before it is output, and
+  the rest of that message is discarded. System Real Time messages don't end it.
+  ``group_filter()`` with a single group avoids both.
 * Every other message is discarded. That includes MIDI 2.0 Channel Voice messages: pass
   them to a :cpp:class:`midi2::ump::to_midi1` first.
 

@@ -26,7 +26,11 @@ How it works
   byte. A System Common message cancels running status. A System Real Time message
   doesn't.
 * The SysEx7 packets of a System Exclusive message become ``F0``, the data bytes, and
-  ``F7``. A Continue or End packet that doesn't follow a Start packet is discarded.
+  ``F7``. A Continue or End packet that doesn't follow a Start packet from the same group
+  is discarded. A bytestream can carry only one System Exclusive message at a time, so
+  if you merge groups, SysEx7 packets from other groups are discarded while one is in
+  progress, and a Channel Voice or System Common message from another group ends it
+  early.
 * Only the System, MIDI 1.0 Channel Voice, and SysEx7 messages have bytestream
   equivalents. Everything else, including MIDI 2.0 Channel Voice messages, is
   discarded. To send MIDI 2.0 Protocol messages to a MIDI 1.0 port, first pass them to
