@@ -14,6 +14,7 @@
 // Standard library
 #include <queue>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 // Google Test/Mock
@@ -302,5 +303,56 @@ TEST(FifoNoCopy, Emplace) {
   EXPECT_EQ(nc.get(), 3);
   EXPECT_EQ(fifo.size(), 0U);
 }
+
+// The fifo can be used in constant expressions.
+constexpr unsigned push_two_pop_two() {
+  midi2::adt::fifo<unsigned, 4> fifo;
+  fifo.push_back(1U);
+  fifo.push_back(2U);
+  auto const first = fifo.pop_front();
+  return first * 10U + fifo.pop_front();
+}
+static_assert(push_two_pop_two() == 12U);
+
+constexpr unsigned copy_then_pop() {
+  midi2::adt::fifo<unsigned, 4> fifo;
+  fifo.push_back(3U);
+  auto copy = fifo;
+  return copy.pop_front();
+}
+static_assert(copy_then_pop() == 3U);
+
+constexpr unsigned move_then_pop() {
+  midi2::adt::fifo<unsigned, 4> fifo;
+  fifo.push_back(4U);
+  auto moved = std::move(fifo);
+  return moved.pop_front();
+}
+static_assert(move_then_pop() == 4U);
+
+// An element type with no default constructor and a non-trivial destructor, which counts how many times it is called.
+class destroy_counter {
+public:
+  constexpr explicit destroy_counter(unsigned* const count) noexcept : count_{count} {}
+  constexpr destroy_counter(destroy_counter const&) noexcept = default;
+  constexpr destroy_counter(destroy_counter&&) noexcept = default;
+  constexpr ~destroy_counter() noexcept { ++*count_; }
+  destroy_counter& operator=(destroy_counter const&) = delete;
+  destroy_counter& operator=(destroy_counter&&) noexcept = delete;
+
+private:
+  unsigned* count_;
+};
+static_assert(!std::is_default_constructible_v<destroy_counter>);
+
+constexpr unsigned clear_destroys_each_element() {
+  auto count = 0U;
+  midi2::adt::fifo<destroy_counter, 4> fifo;
+  fifo.emplace_back(&count);
+  fifo.emplace_back(&count);
+  fifo.clear();
+  return count;
+}
+static_assert(clear_destroys_each_element() == 2U);
 
 }  // end anonymous namespace

@@ -15,7 +15,6 @@
 #define MIDI2_FIFO_HPP
 
 #include <array>
-#include <bit>
 #include <cassert>
 #include <climits>
 #include <cstddef>
@@ -111,7 +110,7 @@ public:
   /// \returns The first element in the container.
   constexpr value_type pop_front() noexcept(std::is_nothrow_move_constructible_v<value_type>) {
     assert(!this->empty());
-    auto& v = arr_[read_index_ & mask_].value();
+    auto& v = arr_[read_index_ & mask_].value;
     auto result = std::move(v);
     std::destroy_at(&v);
     ++read_index_;
@@ -144,21 +143,33 @@ public:
   /// \brief Erases all elements from the container. After this call, size() returns zero.
   constexpr void clear() noexcept {
     for (; read_index_ != write_index_; ++read_index_) {
-      std::destroy_at(&arr_[read_index_ & mask_].value());
+      std::destroy_at(&arr_[read_index_ & mask_].value);
     }
     assert(empty());
   }
 
 private:
-  template <typename T> struct aligned_storage {
-    [[nodiscard]] constexpr T& value() noexcept { return *std::bit_cast<T*>(&v[0]); }
-    [[nodiscard]] constexpr T const& value() const noexcept { return *std::bit_cast<T const*>(&v[0]); }
-    alignas(T) std::byte v[sizeof(T)];
+  /// \brief Storage for one element, which may or may not hold a live object.
+  ///
+  /// The constructor and destructor do nothing: the fifo constructs elements with std::construct_at() and destroys
+  /// them with std::destroy_at(). Unlike an array of bytes, a union member can be used in constant expressions and
+  /// names the element directly.
+  /// \tparam T  The type of the element.
+  template <typename T> union storage {
+    // NOLINTNEXTLINE(modernize-use-equals-default): = default wouldn't leave value uninitialized.
+    constexpr storage() noexcept {}
+    // NOLINTNEXTLINE(modernize-use-equals-default): = default would be deleted if T's destructor is non-trivial.
+    constexpr ~storage() noexcept {}
+    storage(storage const&) = delete;
+    storage(storage&&) noexcept = delete;
+    storage& operator=(storage const&) = delete;
+    storage& operator=(storage&&) noexcept = delete;
+    T value;  ///< The element.
   };
-  std::array<aligned_storage<value_type>, Elements> arr_{};
+  std::array<storage<value_type>, Elements> arr_{};
 
   [[nodiscard]] constexpr bool wrapped() const noexcept { return (write_index_ & ~mask_) != (read_index_ & ~mask_); }
-  [[nodiscard]] constexpr value_type* write_address() noexcept { return &arr_[write_index_ & mask_].value(); }
+  [[nodiscard]] constexpr value_type* write_address() noexcept { return &arr_[write_index_ & mask_].value; }
 
   /// \returns  The number of bits required for value.
   // NOLINTNEXTLINE(misc-no-recursion)
@@ -186,7 +197,7 @@ constexpr fifo<ElementType, Elements>::fifo(fifo const& other) noexcept(
     : write_index_{other.read_index_}, read_index_{other.read_index_} {
   for (write_index_ = other.read_index_; write_index_ != other.write_index_; ++write_index_) {
     auto const wi = write_index_ & mask_;
-    std::construct_at(&arr_[wi].value(), other.arr_[wi].value());
+    std::construct_at(&arr_[wi].value, other.arr_[wi].value);
   }
 }
 
@@ -196,7 +207,7 @@ constexpr fifo<ElementType, Elements>::fifo(fifo&& other) noexcept(std::is_nothr
     : write_index_{other.read_index_}, read_index_{other.read_index_} {
   for (write_index_ = other.read_index_; write_index_ != other.write_index_; ++write_index_) {
     auto const wi = write_index_ & mask_;
-    std::construct_at(&arr_[wi].value(), std::move(other.arr_[wi].value()));
+    std::construct_at(&arr_[wi].value, std::move(other.arr_[wi].value));
   }
 }
 

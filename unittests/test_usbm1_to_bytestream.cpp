@@ -55,6 +55,9 @@ TEST(USBM1ToByteStream, NoteOnCable1) {
   EXPECT_THAT(actual, ElementsAre(std::byte{0x90}, std::byte{kk}, std::byte{vv}));
   EXPECT_THAT(convert(0, events), IsEmpty());
 }
+// The translator, and the fifo that holds its output, can be used in constant expressions.
+static_assert(convert(1, std::array{std::uint32_t{0x19904640}}) ==
+              std::vector{std::byte{0x90}, std::byte{0x46}, std::byte{0x40}});
 
 //| Description                                            | MIDI_ver. 1.0  | Event packet |
 //| ------------------------------------------------------ | -------------- | ------------ |
