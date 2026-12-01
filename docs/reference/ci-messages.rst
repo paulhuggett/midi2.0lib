@@ -22,7 +22,9 @@ MIDI-CI messages
 
      template <typename T> concept ci_message = /* see below */;
      struct trivial_sentinel;
-     template </* see below */> constexpr O create_message(O first, S last, header const& hdr, T const& t);
+     template <typename O> struct create_message_result;
+     template </* see below */>
+     constexpr create_message_result<O> create_message(O first, S last, header const& hdr, T const& t);
    }
 
 Each MIDI-CI message is a struct whose members are the fields of the message as defined
@@ -189,19 +191,29 @@ Writing messages
    ``std::byte``, and ``S`` is a sentinel for ``O``.
 
    Writes the message ``t``, with the header ``hdr``, to the range ``[first, last)``, and
-   returns an iterator past the last byte written. The bytes start with the Universal
+   returns a ``create_message_result<O>``. The bytes start with the Universal
    System Exclusive ID (0x7E) and don't include ``F0`` or ``F7``. The Sub-ID#2 byte and
    any length fields are filled in from ``T`` and its spans.
 
    ``hdr.version`` selects the layout: 1 selects the version 1 layout, and any other value
    the version 2 layout. A message that M2-101 doesn't define for version 1 (for example,
-   the Process Inquiry messages) is not written at all with version 1.
+   the Process Inquiry messages) is not written at all with version 1, and ``success`` is
+   ``false``.
 
    A message is written in parts: the header, then the fixed part of the body, then each
    variable-length part. A part is written only if all of it fits. If the message doesn't
-   fit, some parts may have been written, and the iterator returned is ``last``. A message
-   that exactly fills the range also returns ``last``, so to tell the two apart, use a
-   range at least one byte larger than the largest message you write.
+   fit, ``success`` is ``false``, some parts may have been written, and ``out`` is
+   ``last``.
+
+``template <typename O> struct create_message_result``
+   The result of ``create_message()``. It has two members:
+
+   ``O out``
+      An iterator past the last byte written. If the message didn't fit, it is equal to
+      ``last``.
+
+   ``bool success``
+      ``true`` if the whole message was written.
 
 ``struct trivial_sentinel``
    A sentinel that is never equal to an iterator. Use it as ``last`` with an output

@@ -345,12 +345,9 @@ private:
   /// \param header  The header of the message.
   /// \param message  The body of the message.
   template <midi2::ci::ci_message Message> void send_ci(midi2::ci::header const& header, Message const& message) const {
-    // create_message() returns the end of the output range both when the message fills it exactly and when the message
-    // doesn't fit. The spare byte means that a message of up to max_sysex_size bytes never reaches the end of the
-    // buffer, so reaching it means that the message is too large.
-    std::array<std::byte, max_sysex_size + 1> buffer{};
-    auto const last = midi2::ci::create_message(buffer.begin(), buffer.end(), header, message);
-    if (last == buffer.end()) {
+    std::array<std::byte, max_sysex_size> buffer{};
+    auto const [last, success] = midi2::ci::create_message(buffer.begin(), buffer.end(), header, message);
+    if (!success) {
       std::cerr << "MIDI-CI reply is too large\n";
       return;
     }
