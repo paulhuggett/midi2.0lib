@@ -8915,10 +8915,21 @@ enum class sharps_flats : std::int8_t { MIDI2_SHARPS_FLATS };
 #undef MIDI2_X
 }
 
+/// \brief Returns true if the argument is a valid value for the tonic sharps/flats field of a set_chord_name message.
+///
+/// The tonic may be double sharp, sharp, natural, flat, or double flat (2 to -2). Unlike the bass sharps/flats field,
+/// the value -8 (sharps_flats::chord_tonic) is reserved (M2-104 section 7.5.8, table 13).
+///
+/// \param v  A value to be checked.
+/// \returns True if the argument is a valid tonic sharps/flats value, false otherwise.
+[[nodiscard]] constexpr bool valid_tonic_sharps_flats(std::underlying_type_t<sharps_flats> const v) noexcept {
+  return valid_sharps_flats(v) && v != std::to_underlying(sharps_flats::chord_tonic);
+}
+
 /// \brief Returns true if the argument is a valid value for the sharps/flats field of a set_key_signature message.
 ///
-/// Unlike the sharps/flats fields of a set_chord_name message, which are limited to the members of the sharps_flats
-/// enumeration, a key signature may have up to 7 sharps (1 to 7) or up to 7 flats (-1 to -7). A value of 0 means no
+/// Unlike the sharps/flats fields of a set_chord_name message, which are limited to -2 to 2 (and, for the bass note
+/// only, -8), a key signature may have up to 7 sharps (1 to 7) or up to 7 flats (-1 to -7). A value of 0 means no
 /// sharps or flats and -8 means unknown or non-standard.
 ///
 /// \param v  A value to be checked.
@@ -9330,12 +9341,13 @@ public:
     /// Checks that the fields of this message word are valid.
     /// \returns True if the message word is valid, false otherwise.
     [[nodiscard]] constexpr bool check() const noexcept {
-      return valid_sharps_flats(get_signed<tonic_sharps_flats>()) && valid_note(get_signed<chord_tonic>()) &&
+      return valid_tonic_sharps_flats(get_signed<tonic_sharps_flats>()) && valid_note(get_signed<chord_tonic>()) &&
              valid_chord_type(get<chord_type>());
     }
 
     /// Defines the bit position of the tonic sharps/flats field. This is a 4-bit two's complement value: 2 double
-    /// sharp, 1 sharp, 0 natural, -1 flat, -2 double flat. See midi2::ump::flex_data::sharps_flats.
+    /// sharp, 1 sharp, 0 natural, -1 flat, -2 double flat. Other values, including -8, are reserved. See
+    /// midi2::ump::flex_data::sharps_flats.
     using tonic_sharps_flats = adt::bit_range<28, 4>;
     /// Defines the bit position of the chord tonic note field. See midi2::ump::flex_data::note. note::unknown is used
     /// for "no chord".

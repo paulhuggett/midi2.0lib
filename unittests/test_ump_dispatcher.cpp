@@ -894,7 +894,7 @@ TEST_F(UMPDispatcherFlexData, SetChordName) {
                                .group(0x0F)
                                .address(3)
                                .channel(3)
-                               .tonic_sharps_flats(sharps_flats::chord_tonic)
+                               .tonic_sharps_flats(sharps_flats::sharp)
                                .chord_tonic(note::e)
                                .chord_type(chord_type::augmented)
                                .alter_1_type(1)
@@ -913,8 +913,8 @@ TEST_F(UMPDispatcherFlexData, SetChordName) {
                                .bass_alter_2_type(2)
                                .bass_alter_2_degree(4);
 
-  EXPECT_EQ(message.tonic_sharps_flats(), sharps_flats::chord_tonic);
-  EXPECT_EQ(message.tonic_sharps_flats_raw(), std::to_underlying(sharps_flats::chord_tonic));
+  EXPECT_EQ(message.tonic_sharps_flats(), sharps_flats::sharp);
+  EXPECT_EQ(message.tonic_sharps_flats_raw(), std::to_underlying(sharps_flats::sharp));
   EXPECT_EQ(message.chord_tonic(), note::e);
   EXPECT_EQ(message.chord_tonic_raw(), std::to_underlying(note::e));
   EXPECT_EQ(message.chord_type(), chord_type::augmented);
