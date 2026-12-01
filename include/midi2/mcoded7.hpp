@@ -60,7 +60,7 @@ public:
   static constexpr auto max_size = std::size_t{8};
 
   /// \brief Constructs an encoder.
-  encoder() { this->reset(); }
+  encoder() noexcept { this->reset(); }
 
   /// \brief Encodes a byte.
   ///
@@ -93,7 +93,7 @@ public:
   ///
   /// This function places the class into a clean state to enable encoding of a
   /// fresh data stream without having to rescan the input.
-  void reset() {
+  void reset() noexcept {
     pos_ = 0U;
     buffer_[0] = std::byte{0U};  // reset the MSB for the next block of 7.
   }
@@ -188,14 +188,13 @@ template <std::output_iterator<std::byte> OutputIterator> OutputIterator encoder
 
 template <std::output_iterator<std::byte> OutputIterator>
 OutputIterator decoder::parse_byte(std::byte const value, OutputIterator out) {
+  // Every byte of Mcoded7 data is 7-bit, including the byte that holds the sign bits, so the MSB should never be set.
+  bad_ |= to_underlying(value >> 7U);
   if (pos_ == msbs_byte_pos_) {
     // This is the byte that encodes the sign bits of the seven following
     // bytes.
     msbs_ = to_underlying(value);
   } else {
-    // The MSB should not be set in mcoded7 data.
-    bad_ |= to_underlying(value >> 7U);
-
     // Assemble the output byte from ths input value and its most-significant
     // bit stored in msbs_.
     auto msbs = static_cast<std::byte>(msbs_);

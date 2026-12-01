@@ -16,6 +16,8 @@
 #include <array>
 #include <cstdint>
 #include <iterator>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 // google mock/test/fuzz
@@ -140,3 +142,32 @@ TEST(Mcoded7, BadInput) {
   EXPECT_FALSE(decoder.good()) << "Expected the 'good' state to be sticky";
   EXPECT_EQ(out, output.data() + 2);
 }
+
+// The byte that holds a group's sign bits is 7-bit too, so its most significant bit mustn't be set. That bit belongs
+// to none of the group's bytes, so the data byte that follows is decoded as usual.
+// NOLINTNEXTLINE
+TEST(Mcoded7, BadSignBitsByte) {
+  midi2::mcoded7::decoder decoder;
+  std::array<std::byte, 1> output{};
+  auto* out = output.data();
+  out = decoder.parse_byte(std::byte{0b10000000}, out);
+  EXPECT_FALSE(decoder.good());
+  out = decoder.parse_byte(std::byte{0b00010010}, out);
+  EXPECT_FALSE(decoder.good());
+  EXPECT_EQ(out, output.data() + 1);
+  EXPECT_EQ(output[0], std::byte{0b00010010});
+}
+
+// reset() makes good() return true again.
+// NOLINTNEXTLINE
+TEST(Mcoded7, ResetAfterBadSignBitsByte) {
+  midi2::mcoded7::decoder decoder;
+  std::array<std::byte, 1> output{};
+  decoder.parse_byte(std::byte{0b10000000}, output.data());
+  EXPECT_FALSE(decoder.good());
+  decoder.reset();
+  EXPECT_TRUE(decoder.good());
+}
+
+static_assert(std::is_nothrow_default_constructible_v<midi2::mcoded7::encoder>);
+static_assert(noexcept(std::declval<midi2::mcoded7::encoder&>().reset()));
