@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <ranges>
+#include <utility>
 #include <vector>
 
 // Google Test/Mock
@@ -160,6 +161,8 @@ TEST(USBM1ToByteStream, ResetKeepsCable) {
   m1_to_bs.push(note_on);
   EXPECT_FALSE(m1_to_bs.empty());
 }
+static_assert(noexcept(std::declval<midi2::bytestream::usbm1_to_bytestream&>().reset()));
+static_assert(noexcept(std::declval<midi2::bytestream::usbm1_to_bytestream&>().set_cable(0)));
 // set_cable() discards waiting output and selects the new cable.
 // NOLINTNEXTLINE
 TEST(USBM1ToByteStream, SetCable) {

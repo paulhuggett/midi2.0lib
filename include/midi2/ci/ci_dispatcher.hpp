@@ -205,9 +205,15 @@ public:
   /// \brief Sets the UMP group which is passed to the system.check_muid() handler.
   /// \param group  The UMP group.
   constexpr void set_group(std::uint8_t const group) noexcept { group_ = group; }
+  /// \brief Returns the UMP group which is passed to the system.check_muid() handler.
+  /// \returns The UMP group.
+  [[nodiscard]] constexpr std::uint8_t get_group() const noexcept { return group_; }
   /// \brief Sets the device ID which is recorded in the header passed to the message handlers.
   /// \param device_id  The device ID.
   constexpr void set_device_id(b7 const device_id) noexcept { header_.device_id = device_id; }
+  /// \brief Returns the device ID which is recorded in the header passed to the message handlers.
+  /// \returns The device ID.
+  [[nodiscard]] constexpr b7 get_device_id() const noexcept { return header_.device_id; }
 
   /// \brief Prepares the dispatcher to receive a new message.
   ///

@@ -84,7 +84,7 @@ public:
   /// Any in-flight messages are lost.
   ///
   /// \param cable  The virtual cable number whose messages are to be translated.
-  constexpr void set_cable(std::uint8_t const cable) {
+  constexpr void set_cable(std::uint8_t const cable) noexcept {
     assert(cable < 16U && "cable number must be four bits");
     reset();
     cable_ = cable;
@@ -130,7 +130,7 @@ public:
   /// \brief Restore the translator to its original state.
   ///
   /// Any in-flight messages are lost. The cable number is unchanged.
-  constexpr void reset() { output_.clear(); }
+  constexpr void reset() noexcept { output_.clear(); }
 
 private:
   std::uint8_t cable_ = 0;

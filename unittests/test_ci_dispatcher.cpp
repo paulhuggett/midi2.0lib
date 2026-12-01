@@ -1701,6 +1701,21 @@ TYPED_TEST(CIDispatcherPinnedContext, HandlersReceiveAReference) {
   EXPECT_EQ(capabilities_context, &config.context);
   EXPECT_EQ(config.context.calls, 2);
 }
+// The getters return the device ID and group given to the constructor or set later.
+// NOLINTNEXTLINE
+TEST(CIDispatcherSettings, GetDeviceIdAndGroup) {
+  struct empty {};
+  auto dispatcher = midi2::ci::make_function_dispatcher<empty, 32>(0x12_b7, 3_u8);
+  EXPECT_EQ(dispatcher.get_device_id(), 0x12_b7);
+  EXPECT_EQ(dispatcher.get_group(), 3_u8);
+  dispatcher.set_device_id(0x7F_b7);
+  dispatcher.set_group(15_u8);
+  EXPECT_EQ(dispatcher.get_device_id(), 0x7F_b7);
+  EXPECT_EQ(dispatcher.get_group(), 15_u8);
+  dispatcher.reset();
+  EXPECT_EQ(dispatcher.get_device_id(), 0x7F_b7) << "reset() must keep the device ID";
+  EXPECT_EQ(dispatcher.get_group(), 15_u8) << "reset() must keep the group";
+}
 // NOLINTNEXTLINE
 TEST(CIDispatcherContext, MoveOnly) {
   using context = std::unique_ptr<int>;

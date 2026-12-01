@@ -43,6 +43,9 @@ the members that it adds.
 
    Resets the translator, then sets the group of its output to ``group``.
 
+``constexpr std::uint8_t get_group() const noexcept``
+   Returns the group of the translator's output.
+
 ``void reset() noexcept``
    Discards any partly received message and any waiting output, and forgets the running
    status. The group is unchanged.
@@ -88,12 +91,16 @@ For each byte of input there are at most four words of output.
 
 ``explicit constexpr to_bytestream(std::uint16_t group_bitmap) noexcept``
    Constructs a translator that passes only the messages of the groups selected by
-   ``group_bitmap``, as for ``group_filter()``.
+   ``group_bitmap``, as for ``set_group_filter()``.
 
-``constexpr void group_filter(std::uint16_t group_bitmap) noexcept``
-   Passes only the messages of the groups whose bits are set in ``group_bitmap``: bit
-   *n* selects group *n*. Messages of the other groups are discarded. A value of 0
-   selects every group.
+``constexpr void set_group_filter(std::uint16_t group_bitmap) noexcept``
+   Resets the translator, then passes only the messages of the groups whose bits are set
+   in ``group_bitmap``: bit *n* selects group *n*. Messages of the other groups are
+   discarded. A value of 0 selects every group.
+
+``constexpr std::uint16_t get_group_filter() const noexcept``
+   Returns the bitmap of the groups whose messages are passed. If every group is
+   selected, it is 0xFFFF.
 
 ``constexpr void reset() noexcept``
    Discards any waiting output and any partly received System Exclusive message, and
@@ -116,7 +123,7 @@ Translation:
   packets from the other groups are discarded. A Channel Voice or System Common message
   from another group ends the message in progress with ``F7`` before it is output, and
   the rest of that message is discarded. System Real Time messages don't end it.
-  ``group_filter()`` with a single group avoids both.
+  A group filter that selects a single group avoids both.
 * Every other message is discarded. That includes MIDI 2.0 Channel Voice messages: pass
   them to a :cpp:class:`midi2::ump::to_midi1` first.
 
@@ -140,7 +147,7 @@ For each word of input there are at most eight bytes of output.
 
    Constructs a translator for cable ``cable``.
 
-``constexpr void set_cable(std::uint8_t cable)``
+``constexpr void set_cable(std::uint8_t cable) noexcept``
    *Requires:* ``cable`` is at most 15.
 
    Resets the translator, then selects cable ``cable``.
@@ -148,7 +155,7 @@ For each word of input there are at most eight bytes of output.
 ``constexpr std::uint8_t get_cable() const noexcept``
    Returns the selected cable.
 
-``constexpr void reset()``
+``constexpr void reset() noexcept``
    Discards any waiting output. The cable is unchanged.
 
 Translation: a packet for another cable is ignored. Otherwise, the CIN gives the number of
