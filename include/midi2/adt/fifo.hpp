@@ -168,9 +168,10 @@ private:
   /// The number of bits required to represent the maximum index in the arr_
   /// container.
   static constexpr auto bits_ = bits_required(Elements - 1U);
-  /// An unsigned integer type that can represent bits_ bits.
-  using bitfield_type = uinteger_t<bits_>;
-  static_assert(bits_ < sizeof(bitfield_type) * CHAR_BIT);
+  /// An unsigned integer type that can represent bits_ + 1 bits: the index and the extra bit that distinguishes a
+  /// full FIFO from an empty one.
+  using bitfield_type = uinteger_t<bits_ + 1>;
+  static_assert(bits_ + 1 <= sizeof(bitfield_type) * CHAR_BIT);
   static constexpr auto mask_ = (bitfield_type{1} << bits_) - 1U;
   static_assert(mask_ != 0);
 

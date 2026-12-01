@@ -60,10 +60,11 @@ template <typename Size> class Fifo : public testing::Test {};
 // compile-time constants for use as template arguments. Values were chosen to
 // exercise the boundary values for the choice of bitfield type in the FIFO
 // instance.
-using TestTypes = ::testing::Types<std::integral_constant<unsigned, 2>,   // 2 bits
-                                   std::integral_constant<unsigned, 4>,   // 3 bits
-                                   std::integral_constant<unsigned, 8>,   // 4 bits
-                                   std::integral_constant<unsigned, 128>  // 8 bits
+using TestTypes = ::testing::Types<std::integral_constant<unsigned, 2>,    // 2 bits
+                                   std::integral_constant<unsigned, 4>,    // 3 bits
+                                   std::integral_constant<unsigned, 8>,    // 4 bits
+                                   std::integral_constant<unsigned, 128>,  // 8 bits
+                                   std::integral_constant<unsigned, 256>   // 9 bits
                                    >;
 TYPED_TEST_SUITE(Fifo, TestTypes);
 
