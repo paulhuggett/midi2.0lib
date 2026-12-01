@@ -127,13 +127,10 @@ public:
     }
   }
 
-  /// \brief Restore the translator to its original state. Sets the cable number to 0.
+  /// \brief Restore the translator to its original state.
   ///
-  /// Any in-flight messages are lost.
-  constexpr void reset() {
-    output_.clear();
-    cable_ = 0U;
-  }
+  /// Any in-flight messages are lost. The cable number is unchanged.
+  constexpr void reset() { output_.clear(); }
 
 private:
   std::uint8_t cable_ = 0;

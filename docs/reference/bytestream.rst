@@ -145,7 +145,7 @@ For each word of input there are at most eight bytes of output.
    Returns the selected cable.
 
 ``constexpr void reset()``
-   Discards any waiting output and selects cable 0.
+   Discards any waiting output. The cable is unchanged.
 
 Translation: a packet for another cable is ignored. Otherwise, the CIN gives the number of
 the packet's three MIDI bytes that are used (0 to 3), and those bytes are output in order.

@@ -30,4 +30,4 @@ How it works
   its own :cpp:class:`midi2::bytestream::to_ump`, perhaps with a different group for
   each.
 * :cpp:func:`reset() <midi2::bytestream::usbm1_to_bytestream::reset>` discards any
-  waiting output and also sets the cable number back to 0.
+  waiting output. The cable number is unchanged.
