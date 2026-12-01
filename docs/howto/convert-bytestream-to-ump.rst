@@ -38,7 +38,7 @@ How it works
 * Any status byte other than a System Real Time byte ends a System Exclusive message,
   even if no ``F7`` was received.
 * :cpp:func:`reset() <midi2::bytestream::to_ump::reset>` discards any message that is
-  partly received and also sets the group back to 0.
+  partly received. It doesn't change the group.
 
 To translate the UMP messages to the MIDI 2.0 Protocol, pass them to a
 :cpp:class:`midi2::ump::ump_to_midi2`, as the :doc:`tutorial <../tutorial>` does.

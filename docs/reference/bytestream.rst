@@ -44,8 +44,8 @@ the members that it adds.
    Resets the translator, then sets the group of its output to ``group``.
 
 ``void reset() noexcept``
-   Discards any partly received message and any waiting output, forgets the running
-   status, and sets the group to 0.
+   Discards any partly received message and any waiting output, and forgets the running
+   status. The group is unchanged.
 
 Translation:
 

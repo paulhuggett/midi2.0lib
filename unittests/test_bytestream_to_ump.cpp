@@ -134,7 +134,18 @@ TEST(BytestreamToUMP, Reset) {
   bs2ump.push(std::byte{0x50U});
 
   ASSERT_FALSE(bs2ump.empty());
-  EXPECT_EQ(bs2ump.pop(), std::uint32_t{0x20906050});
+  EXPECT_EQ(bs2ump.pop(), std::uint32_t{0x27906050}) << "reset() must keep the group set by set_group()";
+  EXPECT_TRUE(bs2ump.empty());
+}
+
+TEST(BytestreamToUMP, ResetKeepsConstructorGroup) {
+  midi2::bytestream::to_ump bs2ump{5U};
+  bs2ump.reset();
+  bs2ump.push(static_cast<std::byte>(midi2::bytestream::status::note_on));
+  bs2ump.push(std::byte{0x60U});
+  bs2ump.push(std::byte{0x50U});
+  ASSERT_FALSE(bs2ump.empty());
+  EXPECT_EQ(bs2ump.pop(), std::uint32_t{0x25906050});
   EXPECT_TRUE(bs2ump.empty());
 }
 
