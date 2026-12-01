@@ -139,9 +139,15 @@ private:
         output.push_back(s);
         return;
       }
+      // Any status byte other than a System Real Time message ends a System Exclusive message in a MIDI 1.0
+      // bytestream. If a message from another group interrupts one that is in progress, end it here with 0xF7 so
+      // that the receiver sees a complete message. The rest of the interrupted message is then discarded.
+      if (sysex_group && s != sysex_start_byte && s != sysex_stop_byte) {
+        output.push_back(sysex_stop_byte);
+        sysex_group.reset();
+      }
       // Running status applies only to channel messages. A System Common status byte (0xF0-0xF7) is always emitted.
-      // Recording it as the last status cancels running status for the following channel message and allows the
-      // sysex handlers to detect that a System Exclusive message is in progress.
+      // Recording it as the last status cancels running status for the following channel message.
       if (s >= std::byte{0xF0} || status != s) {
         output.push_back(s);
       }
@@ -159,11 +165,18 @@ private:
     constexpr void reset() noexcept {
       only_groups = std::uint16_t{0xFFFF};
       status.reset();
+      sysex_group.reset();
       output.clear();
     }
+    static constexpr auto sysex_start_byte = to_byte(bytestream::status::sysex_start);
+    static constexpr auto sysex_stop_byte = to_byte(bytestream::status::sysex_stop);
+
     std::uint16_t only_groups =
         std::uint16_t{0xFFFF};        ///< A bitmap indicating which groups should be included in the output
     std::optional<std::byte> status;  ///< Last status emitted.
+    /// The group of the System Exclusive message that is in progress in the output: 0xF0 has been emitted but 0xF7
+    /// has not. A MIDI 1.0 bytestream can carry only one System Exclusive message at a time.
+    std::optional<std::uint8_t> sysex_group;
     adt::fifo<std::byte, 8> output;
   };
 
@@ -354,61 +367,73 @@ private:
     class data64 {
     public:
       /// \brief Translates a Complete System Exclusive in One UMP message unless its group is filtered.
-      /// Emits the complete message, including the 0xF0 and 0xF7 bytes. A message with no data bytes is discarded.
+      /// Emits the complete message, including the 0xF0 and 0xF7 bytes. A message with no data bytes is discarded, as
+      /// is a message that arrives while a System Exclusive message from another group is in progress.
       /// \param ctxt  The translator context.
       /// \param in  The incoming message.
       static void sysex7_in_1(context_type* const ctxt, ump::data64::sysex7_in_1 const& in) {
-        if (ctxt->filter_message(in)) {
+        if (ctxt->filter_message(in) || data64::sysex_on_other_group(ctxt, in)) {
           return;
         }
         if (in.number_of_bytes() > 0) {
           ctxt->push_back(sysex_start);
           data64::write_sysex_bytes(ctxt, in);
           ctxt->push_back(sysex_stop);
+          ctxt->sysex_group.reset();
         }
       }
       /// \brief Translates a System Exclusive Start message unless its group is filtered.
-      /// Emits 0xF0 followed by the message data bytes.
+      /// Emits 0xF0 followed by the message data bytes. The message is discarded if a System Exclusive message from
+      /// another group is in progress.
       /// \param ctxt  The translator context.
       /// \param in  The incoming message.
       static void sysex7_start(context_type* const ctxt, ump::data64::sysex7_start const& in) {
-        if (ctxt->filter_message(in)) {
+        if (ctxt->filter_message(in) || data64::sysex_on_other_group(ctxt, in)) {
           return;
         }
         ctxt->push_back(sysex_start);
+        ctxt->sysex_group = static_cast<std::uint8_t>(in.group());
         data64::write_sysex_bytes(ctxt, in);
       }
       /// \brief Translates a System Exclusive Continue message unless its group is filtered.
-      /// Emits the message data bytes. The message is discarded if it was not preceded by a System Exclusive Start
-      /// message.
+      /// Emits the message data bytes. The message is discarded unless it continues the System Exclusive message in
+      /// progress, which was started by a System Exclusive Start message from the same group.
       /// \param ctxt  The translator context.
       /// \param in  The incoming message.
       static void sysex7_continue(context_type* const ctxt, ump::data64::sysex7_continue const& in) {
-        // Skip this message if we're filtering the associated group or if we didn't see a preceding sysex
-        // start message.
-        if (ctxt->filter_message(in) || ctxt->status != sysex_start) {
+        // Skip this message if we're filtering the associated group or if its System Exclusive message is not the
+        // one in progress in the output.
+        if (ctxt->filter_message(in) || ctxt->sysex_group != in.group()) {
           return;
         }
         data64::write_sysex_bytes(ctxt, in);
       }
       /// \brief Translates a System Exclusive End message unless its group is filtered.
-      /// Emits the message data bytes followed by 0xF7. The message is discarded if it was not preceded by a System
-      /// Exclusive Start message.
+      /// Emits the message data bytes followed by 0xF7. The message is discarded unless it ends the System Exclusive
+      /// message in progress, which was started by a System Exclusive Start message from the same group.
       /// \param ctxt  The translator context.
       /// \param in  The incoming message.
       static void sysex7_end(context_type* const ctxt, ump::data64::sysex7_end const& in) {
-        // Skip this message if we're filtering the associated group or if we didn't see a preceding sysex
-        // start message.
-        if (ctxt->filter_message(in) || ctxt->status != sysex_start) {
+        // Skip this message if we're filtering the associated group or if its System Exclusive message is not the
+        // one in progress in the output.
+        if (ctxt->filter_message(in) || ctxt->sysex_group != in.group()) {
           return;
         }
         data64::write_sysex_bytes(ctxt, in);
         ctxt->push_back(sysex_stop);
+        ctxt->sysex_group.reset();
       }
 
     private:
-      static constexpr auto sysex_start = to_byte(status::sysex_start);
-      static constexpr auto sysex_stop = to_byte(status::sysex_stop);
+      static constexpr auto sysex_start = context_type::sysex_start_byte;
+      static constexpr auto sysex_stop = context_type::sysex_stop_byte;
+
+      /// \returns True if a System Exclusive message from a group other than that of \p in is in progress in the
+      ///   output. A MIDI 1.0 bytestream can't carry two System Exclusive messages at once, so \p in is discarded.
+      template <typename T>
+      [[nodiscard]] static constexpr bool sysex_on_other_group(context_type const* const ctxt, T const& in) {
+        return ctxt->sysex_group.has_value() && *ctxt->sysex_group != in.group();
+      }
 
       template <typename T> static void write_sysex_bytes(context_type* const ctxt, T const& in) {
         auto const number_of_bytes = in.number_of_bytes();
