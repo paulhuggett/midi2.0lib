@@ -143,4 +143,38 @@ TEST(USBM1ToByteStream, SysExThreeBytes) {
   EXPECT_THAT(actual, ElementsAre(std::byte{0xF0}, std::byte{0x7F}, std::byte{0xF7}));
 }
 
+// reset() discards waiting output but keeps the cable number.
+// NOLINTNEXTLINE
+TEST(USBM1ToByteStream, ResetKeepsCable) {
+  constexpr auto cable = 0x5U;
+  constexpr auto note_on = std::uint32_t{(cable << 28) | (0x9U << 24) | (0x90 << 16) | (0x46 << 8) | 0x3F};
+  constexpr auto note_on_cable0 = std::uint32_t{(0x9U << 24) | (0x90 << 16) | (0x46 << 8) | 0x3F};
+
+  midi2::bytestream::usbm1_to_bytestream m1_to_bs{cable};
+  m1_to_bs.push(note_on);
+  m1_to_bs.reset();
+  EXPECT_TRUE(m1_to_bs.empty());
+  EXPECT_EQ(m1_to_bs.get_cable(), cable);
+  m1_to_bs.push(note_on_cable0);
+  EXPECT_TRUE(m1_to_bs.empty());
+  m1_to_bs.push(note_on);
+  EXPECT_FALSE(m1_to_bs.empty());
+}
+// set_cable() discards waiting output and selects the new cable.
+// NOLINTNEXTLINE
+TEST(USBM1ToByteStream, SetCable) {
+  constexpr auto note_on_cable3 = std::uint32_t{(0x3U << 28) | (0x9U << 24) | (0x90 << 16) | (0x46 << 8) | 0x3F};
+  constexpr auto note_on_cable5 = std::uint32_t{(0x5U << 28) | (0x9U << 24) | (0x90 << 16) | (0x46 << 8) | 0x3F};
+
+  midi2::bytestream::usbm1_to_bytestream m1_to_bs{3};
+  m1_to_bs.push(note_on_cable3);
+  m1_to_bs.set_cable(5);
+  EXPECT_TRUE(m1_to_bs.empty());
+  EXPECT_EQ(m1_to_bs.get_cable(), 5U);
+  m1_to_bs.push(note_on_cable3);
+  EXPECT_TRUE(m1_to_bs.empty());
+  m1_to_bs.push(note_on_cable5);
+  EXPECT_FALSE(m1_to_bs.empty());
+}
+
 }  // end anonymous namespace
