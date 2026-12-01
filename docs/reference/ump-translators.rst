@@ -53,9 +53,10 @@ Translation:
   Pitch Bend to 32 bits, with :cpp:func:`midi2::ump::mcm_scale`. A Note On with a velocity
   of 0 becomes a MIDI 2.0 Note Off with a velocity of 0x8000.
 * A Bank Select MSB or LSB (Control Change 0 or 32) is recorded for its group and channel
-  and produces no output. A Program Change becomes a MIDI 2.0 Program Change; if both
-  Bank Select values have been recorded for its group and channel, the Bank Valid flag is
-  set and the bank is included.
+  and produces no output. A Program Change becomes a MIDI 2.0 Program Change; if either
+  Bank Select value has been recorded for its group and channel, the Bank Valid flag is
+  set and the bank is included. A value that hasn't been recorded is 0, and an MSB resets
+  the LSB to 0.
 * An RPN or NRPN parameter number (Control Change 101, 100, 99, or 98) is recorded for its
   group and channel and produces no output. RPN and NRPN share one parameter number on
   each channel, so a change from RPN to NRPN, or from NRPN to RPN, forgets both halves of
