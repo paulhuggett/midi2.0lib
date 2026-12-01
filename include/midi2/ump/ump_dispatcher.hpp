@@ -509,7 +509,11 @@ void ump_dispatcher<Config>::flex_data_message() {
   auto const span = std::span<std::uint32_t, 4>{message_.data(), 4};
   auto const status_bank = (message_[0] >> 8) & 0xFF;
   auto& c = this->config();
-  if (status_bank == 0) {
+  // Status banks 0x01 (Metadata Text) and 0x02 (Performance Text Events) use the Text Messages Common Format. Banks
+  // 0x03-0xFF are reserved (M2-104 section 7.5.1, table 11).
+  if (status_bank == 1 || status_bank == 2) {
+    c.flex.text(c.context, flex_data::text_common{span});
+  } else if (status_bank == 0) {
     using enum mt::flex_data;
     switch (auto const status = static_cast<mt::flex_data>(message_[0] & 0xFF); status) {
       // 7.5.3 Set Tempo Message
@@ -533,7 +537,7 @@ void ump_dispatcher<Config>::flex_data_message() {
     default: c.utility.unknown(c.context, span); break;
     }
   } else {
-    c.flex.text(c.context, flex_data::text_common{span});
+    c.utility.unknown(c.context, span);
   }
 }
 
