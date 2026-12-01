@@ -266,6 +266,72 @@ TEST(UMPToMidi2, ProgramChangeWithBank) {
   EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{get<0>(m2)}, std::uint32_t{get<1>(m2)}));
 }
 
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, ProgramChangeWithBankMsbOnly) {
+  constexpr auto group = std::uint8_t{0x1};
+  constexpr auto channel = std::uint8_t{0xF};
+  constexpr auto program = std::uint8_t{0b01010101};
+  constexpr auto bank_msb = std::uint8_t{0b01110001};
+
+  constexpr auto msb =
+      midi2::ump::m1cvm::control_change{}.group(group).channel(channel).controller(0x00).value(bank_msb);
+  constexpr auto pc = midi2::ump::m1cvm::program_change{}.group(group).channel(channel).program(program);
+  constexpr auto expected = midi2::ump::m2cvm::program_change{}
+                                .group(group)
+                                .channel(channel)
+                                .bank_valid(true)
+                                .program(program)
+                                .bank_msb(bank_msb)
+                                .bank_lsb(0);
+
+  std::array const input{std::uint32_t{get<0>(msb)}, std::uint32_t{get<0>(pc)}};
+  EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{get<0>(expected)}, std::uint32_t{get<1>(expected)}));
+}
+
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, ProgramChangeWithBankLsbOnly) {
+  constexpr auto group = std::uint8_t{0x1};
+  constexpr auto channel = std::uint8_t{0xF};
+  constexpr auto program = std::uint8_t{0b01010101};
+  constexpr auto bank_lsb = std::uint8_t{0b01001110};
+
+  constexpr auto lsb =
+      midi2::ump::m1cvm::control_change{}.group(group).channel(channel).controller(0x20).value(bank_lsb);
+  constexpr auto pc = midi2::ump::m1cvm::program_change{}.group(group).channel(channel).program(program);
+  constexpr auto expected = midi2::ump::m2cvm::program_change{}
+                                .group(group)
+                                .channel(channel)
+                                .bank_valid(true)
+                                .program(program)
+                                .bank_msb(0)
+                                .bank_lsb(bank_lsb);
+
+  std::array const input{std::uint32_t{get<0>(lsb)}, std::uint32_t{get<0>(pc)}};
+  EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{get<0>(expected)}, std::uint32_t{get<1>(expected)}));
+}
+
+// NOLINTNEXTLINE
+TEST(UMPToMidi2, BankMsbResetsBankLsb) {
+  constexpr auto group = std::uint8_t{0x1};
+  constexpr auto channel = std::uint8_t{0xF};
+  constexpr auto program = std::uint8_t{0b01010101};
+
+  constexpr auto cc = midi2::ump::m1cvm::control_change{}.group(group).channel(channel);
+  constexpr auto msb1 = midi2::ump::m1cvm::control_change{cc}.controller(0x00).value(1);
+  constexpr auto lsb1 = midi2::ump::m1cvm::control_change{cc}.controller(0x20).value(5);
+  constexpr auto msb2 = midi2::ump::m1cvm::control_change{cc}.controller(0x00).value(2);
+  constexpr auto pc = midi2::ump::m1cvm::program_change{}.group(group).channel(channel).program(program);
+  constexpr auto pc2 =
+      midi2::ump::m2cvm::program_change{}.group(group).channel(channel).program(program).bank_valid(true);
+  constexpr auto expected1 = midi2::ump::m2cvm::program_change{pc2}.bank_msb(1).bank_lsb(5);
+  constexpr auto expected2 = midi2::ump::m2cvm::program_change{pc2}.bank_msb(2).bank_lsb(0);
+
+  std::array const input{std::uint32_t{get<0>(msb1)}, std::uint32_t{get<0>(lsb1)}, std::uint32_t{get<0>(pc)},
+                         std::uint32_t{get<0>(msb2)}, std::uint32_t{get<0>(pc)}};
+  EXPECT_THAT(convert(input), ElementsAre(std::uint32_t{get<0>(expected1)}, std::uint32_t{get<1>(expected1)},
+                                          std::uint32_t{get<0>(expected2)}, std::uint32_t{get<1>(expected2)}));
+}
+
 TEST(UMPToMidi2, ControlChangeRPN) {
   constexpr auto group = std::uint8_t{0x1};
   constexpr auto channel = std::uint8_t{0xF};

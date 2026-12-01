@@ -31,7 +31,10 @@ MIDI 1.0 to MIDI 2.0
 
 * Bank Select MSB and LSB (Control Change 0 and 32) are remembered for each group and
   channel, and produce no output. A following Program Change becomes a MIDI 2.0 Program
-  Change with the Bank Valid flag set, if both values have been received.
+  Change with the Bank Valid flag set, if either value has been received. As for the
+  other 14-bit controllers in MIDI 1.0, either half may be sent alone: a half that
+  hasn't been received is 0, and an MSB resets the LSB to 0. Every Program Change that
+  follows carries the same bank until another Bank Select arrives.
 * RPN and NRPN parameter numbers (Control Change 101, 100, 99, and 98) are remembered in
   the same way. Data Entry (Control Change 6 and 38) produces a MIDI 2.0 Registered or
   Assignable Controller message, or nothing if no parameter number has been selected.
