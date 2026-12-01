@@ -47,6 +47,10 @@ MIDI 1.0 to MIDI 2.0
   :cpp:func:`flush(group, channel) <midi2::ump::ump_to_midi2::flush>` (for example,
   after a short timeout) to send a held value. It produces at most one message, and
   nothing if no value is held.
+* A Data Entry LSB on its own adjusts the most recent value: it is sent with the last
+  Data Entry MSB. That MSB belongs to one parameter, so it is forgotten when a new
+  parameter number arrives, and a Data Entry LSB then produces nothing until the new
+  parameter's MSB has been received.
 * A Note On with a velocity of 0 becomes a MIDI 2.0 Note Off with a velocity of 0x8000
   (M2-104 section D.3.1).
 * Other messages are scaled up from 7 or 14 bits with the min-center-max algorithm (see
