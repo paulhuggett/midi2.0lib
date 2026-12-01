@@ -19,7 +19,7 @@ static void bm_plru_cache256(benchmark::State& state) {
   for (auto _ : state) {
     auto key = (count / 8) % 1024;
     for (auto ctr = T{0}; ctr < T{8}; ++ctr) {
-      cache.access(key + ctr, [count]() { return std::to_string((count + 1e6) / 3.2) + "#"; });
+      cache.access(key + ctr, [count](T, std::size_t) { return std::to_string((count + 1e6) / 3.2) + "#"; });
     }
     ++count;
   }

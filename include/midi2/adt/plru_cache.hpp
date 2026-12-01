@@ -9,7 +9,7 @@
 //===------------------------------------------------------------------------------------===//
 
 /// \file plru_cache.hpp
-/// \brief Implements a "Tree-PLRU" (Pseudo Least-recently Used) unordered associative container.
+/// \brief Implements a "Bit-PLRU" (Pseudo Least-recently Used) unordered associative container.
 ///
 /// It is intended as a small cache for objects which are relatively cheap to store and relatively
 /// expensive to create. The container's keys must be unsigned integral types.
@@ -20,7 +20,6 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <bitset>
 #include <cassert>
 #include <climits>
 #include <concepts>
@@ -29,7 +28,6 @@
 #include <iterator>
 #include <limits>
 #include <memory>
-#include <numeric>
 #include <type_traits>
 #include <utility>
 
@@ -55,57 +53,6 @@ template <typename T> struct aligned_storage {
   [[nodiscard]] constexpr T const& value() const noexcept { return *std::bit_cast<T const*>(&v[0]); }
   /// \brief The storage.
   alignas(T) std::byte v[sizeof(T)];
-};
-
-/// \brief The binary tree of access bits used to implement the Tree-PLRU replacement policy for a single set.
-/// \tparam Ways  The number of members of the set. Must be a power of 2.
-template <std::size_t Ways> class tree {
-public:
-  /// Flip the access bits of the tree to indicate that \p way is the most recently used member.
-  /// \param way  The index of the member which was accessed.
-  void touch(std::size_t const way) noexcept { this->set_path(way, /*toward=*/false); }
-  /// Flip the access bits of the tree so that \p way is the next member to be returned by oldest().
-  /// \param way  The index of the member which is to be reused next.
-  void make_oldest(std::size_t const way) noexcept { this->set_path(way, /*toward=*/true); }
-
-  /// Traverses the tree to find the index of the oldest member.
-  /// \returns The index of the (approximately) least recently used member.
-  [[nodiscard]] constexpr std::size_t oldest() const noexcept {
-    auto node = std::size_t{0};
-    while (node < Ways - 1U) {
-      node = 2U * node + 1U + static_cast<unsigned>(bits_[node]);
-    }
-    return node - (Ways - 1U);
-  }
-
-  /// Resets the access bits to their initial state.
-  constexpr void reset() { bits_.reset(); }
-
-private:
-  /// Sets the access bits of the nodes on the path from the root of the tree to \p way.
-  /// \param way  The index of a member of the set.
-  /// \param toward  If true, each bit points towards \p way so that oldest() returns it. If false, each bit points away
-  ///   from \p way.
-  void set_path(std::size_t const way, bool const toward) noexcept {
-    assert(way < Ways && "Way index is too large");
-    auto node = std::size_t{0};
-    auto start = std::size_t{0};
-    auto end = Ways;
-    while (node < Ways - 1U) {
-      auto const mid = std::midpoint(start, end);
-      auto const is_less = way < mid;
-      if (is_less) {
-        end = mid;
-      } else {
-        start = mid;
-      }
-      // A bit value of 0 directs oldest() to the lower half, 1 to the upper half.
-      bits_[node] = is_less != toward;
-      node = 2U * node + 1U + static_cast<unsigned>(!is_less);
-    }
-  }
-
-  std::bitset<Ways - 1U> bits_{};
 };
 
 /// \brief Used to store keys in the cache.
@@ -259,7 +206,7 @@ struct match_finder<Key, SetBits, 4> {
 
 #endif  // __ARM_NEON
 
-/// \brief A single set of the cache: up to \p Ways key/value pairs together with their PLRU access tree.
+/// \brief A single set of the cache: up to \p Ways key/value pairs together with their Bit-PLRU access bits.
 ///
 /// \tparam Key  The key type.
 /// \tparam MappedType  The value type.
@@ -290,7 +237,7 @@ public:
       if (!valid(found_result)) {
         found_result = miss(key, index + vi);
       }
-      plru_.touch(vi);
+      this->touch(vi);
       return found_result;
     }
 
@@ -304,7 +251,7 @@ public:
       occupied_ |= way_bit(victim);
     }
     keys_[victim] = std::move(tag);
-    plru_.touch(victim);
+    this->touch(victim);
     return result;
   }
 
@@ -314,7 +261,7 @@ public:
   [[nodiscard]] constexpr bool contains(Key key) const noexcept { return find_matching(tagged_key_type{key}) < Ways; }
   /// \brief Removes \p key and destroys its value, if the set contains it.
   ///
-  /// The member of the set which held \p key becomes the next to be reused.
+  /// The member of the set which held \p key is unoccupied, so it is reused before any member is evicted.
   /// \param key  The key to remove.
   /// \returns True if the set contained \p key.
   bool erase(Key const key) noexcept {
@@ -326,7 +273,7 @@ public:
     std::destroy_at(&values_[vi].value());
     keys_[vi] = tagged_key_type{};
     occupied_ &= static_cast<mask_type>(~way_bit(vi));
-    plru_.make_oldest(vi);
+    recent_ &= static_cast<mask_type>(~way_bit(vi));
     return true;
   }
   /// \brief Destroys all of the values in the set.
@@ -338,7 +285,7 @@ public:
       keys_[index] = tagged_key_type{};
     }
     occupied_ = 0;
-    plru_.reset();
+    recent_ = 0;
   }
   /// \brief Returns the number of occupied members of the set.
   /// \returns The number of occupied members of the set.
@@ -385,7 +332,7 @@ private:
   static constexpr auto all_ways =
       static_cast<mask_type>(std::numeric_limits<mask_type>::max() >> (std::numeric_limits<mask_type>::digits - Ways));
 
-  /// \brief Returns the bit of occupied_ which records whether a member of the set is occupied.
+  /// \brief Returns the bit of occupied_ and recent_ which records the state of a member of the set.
   /// \param index  The index of the member [0, Ways).
   /// \returns A mask with only the bit for member \p index set.
   [[nodiscard]] static constexpr mask_type way_bit(std::size_t const index) noexcept {
@@ -393,17 +340,27 @@ private:
     return static_cast<mask_type>(mask_type{1} << index);
   }
 
+  /// \brief Records that a member of the set is the most recently used.
+  ///
+  /// Sets the member's bit in recent_. If that would set every bit, the other bits are cleared instead, so that there
+  /// is always a member which has not been used recently. With a single member, recent_ is always 0.
+  /// \param way  The index of the member which was accessed [0, Ways).
+  constexpr void touch(std::size_t const way) noexcept {
+    recent_ |= way_bit(way);
+    if (recent_ == all_ways) {
+      recent_ = Ways == 1U ? mask_type{0} : way_bit(way);
+    }
+  }
+
   /// \brief Chooses the member of the set to be populated when a key is not found.
   ///
-  /// An occupied member is evicted only when the set is full. While there is an unoccupied member, the one chosen by
-  /// the PLRU tree is used if it is unoccupied; otherwise the first unoccupied member is used.
+  /// An occupied member is evicted only when the set is full: until then, the first unoccupied member is used. When the
+  /// set is full, the first member which has not been used recently is evicted.
   /// \returns The index of the member to be populated.
   [[nodiscard]] constexpr std::size_t choose_victim() const noexcept {
-    auto const oldest = plru_.oldest();
-    if (occupied_ == all_ways || (occupied_ & way_bit(oldest)) == 0U) {
-      return oldest;
-    }
-    return static_cast<std::size_t>(std::countr_one(occupied_));
+    auto const victim = static_cast<std::size_t>(std::countr_one(occupied_ == all_ways ? recent_ : occupied_));
+    assert(victim < Ways);
+    return victim;
   }
 
   /// Search the keys_ array for the key specified by \p tk.
@@ -416,17 +373,22 @@ private:
 
   std::array<tagged_key_type, Ways> keys_{};
   std::array<aligned_storage<MappedType>, Ways> values_{};
-  tree<Ways> plru_{};
   /// \brief Bit n is set if member n of the set is occupied. Matches the valid bits of keys_.
   mask_type occupied_ = 0;
+  /// \brief Bit n is set if member n of the set has been used recently. Never has every bit set.
+  mask_type recent_ = 0;
 };
 
 }  // end namespace details
 
-/// \brief A "Tree-PLRU" (Pseudo Least-recently Used) unordered associative container.
+/// \brief A "Bit-PLRU" (Pseudo Least-recently Used) unordered associative container.
 ///
 /// It is intended as a small cache for objects which are relatively cheap to store and
 /// relatively expensive to create. The container's keys must be unsigned integral types.
+///
+/// Each set has one "recently used" bit per entry. Accessing an entry sets its bit; when every bit would be set, the
+/// others are cleared. When a key is not found and its set is full, the first entry whose bit is clear is evicted.
+/// While a set has an unoccupied entry, that entry is used instead.
 ///
 /// The total number of cache entries is given by Sets * Ways.
 ///
