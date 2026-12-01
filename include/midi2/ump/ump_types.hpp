@@ -8265,11 +8265,19 @@ public:
     /// The status value which identifies this message.
     static constexpr auto message = ump::mt::flex_data::set_tempo;
     /// Default constructs the word with the mt and status fields set to the values which identify
-    /// this message. All other fields are zero.
-    constexpr word0() noexcept { this->init<mt, status>(message); }
-    /// Checks that the fields of this word hold valid values for this message.
+    /// this message, and the address field set to 1 (group), which M2-104 section 7.5.3 requires. All other fields are
+    /// zero.
+    constexpr word0() noexcept {
+      this->init<mt, status>(message);
+      this->set<address>(1U);
+    }
+    /// Checks that the fields of this word hold valid values for this message: the status bank and format must be 0
+    /// and the address must be 1 (group) (M2-104 section 7.5.3).
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<status_bank>() == 0U && this->get<form>() == 0U &&
+             this->get<address>() == 1U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xD (message_type::flex_data).
     using mt = adt::bit_range<28, 4>;
@@ -8444,11 +8452,19 @@ public:
     /// The status value which identifies this message.
     static constexpr auto message = ump::mt::flex_data::set_time_signature;
     /// Default constructs the word with the mt and status fields set to the values which identify
-    /// this message. All other fields are zero.
-    constexpr word0() noexcept { this->init<mt, status>(message); }
-    /// Checks that the fields of this word hold valid values for this message.
+    /// this message, and the address field set to 1 (group), which M2-104 section 7.5.4 requires. All other fields are
+    /// zero.
+    constexpr word0() noexcept {
+      this->init<mt, status>(message);
+      this->set<address>(1U);
+    }
+    /// Checks that the fields of this word hold valid values for this message: the status bank and format must be 0
+    /// and the address must be 1 (group) (M2-104 section 7.5.4).
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<status_bank>() == 0U && this->get<form>() == 0U &&
+             this->get<address>() == 1U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xD (message_type::flex_data).
     using mt = adt::bit_range<28, 4>;
@@ -8654,11 +8670,19 @@ public:
     /// The status value which identifies this message.
     static constexpr auto message = ump::mt::flex_data::set_metronome;
     /// Default constructs the word with the mt and status fields set to the values which identify
-    /// this message. All other fields are zero.
-    constexpr word0() noexcept { this->init<mt, status>(message); }
-    /// Checks that the fields of this word hold valid values for this message.
+    /// this message, and the address field set to 1 (group), which M2-104 section 7.5.5 requires. All other fields are
+    /// zero.
+    constexpr word0() noexcept {
+      this->init<mt, status>(message);
+      this->set<address>(1U);
+    }
+    /// Checks that the fields of this word hold valid values for this message: the status bank and format must be 0
+    /// and the address must be 1 (group) (M2-104 section 7.5.5).
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<status_bank>() == 0U && this->get<form>() == 0U &&
+             this->get<address>() == 1U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xD (message_type::flex_data).
     using mt = adt::bit_range<28, 4>;
@@ -9106,9 +9130,13 @@ public:
     /// Default constructs the word with the mt and status fields set to the values which identify
     /// this message. All other fields are zero.
     constexpr word0() noexcept { this->init<mt, status>(message); }
-    /// Checks that the fields of this word hold valid values for this message.
+    /// Checks that the fields of this word hold valid values for this message: the status bank and format must be 0
+    /// and the address must be 0 (channel) or 1 (group); 2 and 3 are reserved (M2-104 sections 7.5.1 and 7.5.7).
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<status_bank>() == 0U && this->get<form>() == 0U &&
+             this->get<address>() <= 1U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xD (message_type::flex_data).
     using mt = adt::bit_range<28, 4>;
@@ -9307,12 +9335,16 @@ public:
     using word_base::word_base;
     /// The status value which identifies this message.
     static constexpr auto message = ump::mt::flex_data::set_chord_name;
-    /// Default constructing word0 initializes the word0::mt and word0::status fields to define the
-    /// message type. Other fields are initialized to 0.
+    /// Default constructs the word with the mt and status fields set to the values which identify
+    /// this message. All other fields are zero.
     constexpr word0() noexcept { this->init<mt, status>(message); }
-    /// Checks that the fields of this message word are valid.
-    /// \returns True if the message word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    /// Checks that the fields of this word hold valid values for this message: the status bank and format must be 0
+    /// and the address must be 0 (channel) or 1 (group); 2 and 3 are reserved (M2-104 sections 7.5.1 and 7.5.8).
+    /// \returns True if the word is valid, false otherwise.
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<status_bank>() == 0U && this->get<form>() == 0U &&
+             this->get<address>() <= 1U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xD (message_type::flex_data).
     using mt = adt::bit_range<28, 4>;

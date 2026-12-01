@@ -93,12 +93,18 @@ as a nested ``adt::bit_range<Index, Bits>`` type, for example ``word0::channel``
 ``word1::velocity``, and has:
 
 * a default constructor. For ``word0``, it sets the ``mt`` and ``status`` fields to the
-  values that identify the message, and every other field to 0. Every other word is 0.
+  values that identify the message, and every other field to 0. The exceptions are
+  ``set_tempo``, ``set_time_signature``, and ``set_metronome``, whose ``address`` field is
+  set to 1 (group), because M2-104 doesn't allow them to be sent to a channel. Every other
+  word is 0.
 * an ``explicit`` constructor that takes the word's value as a ``std::uint32_t``.
 * ``explicit operator std::uint32_t()``, which returns the word's value.
 * ``bool check() const noexcept``, which returns ``true`` if the fields that identify the
-  message hold the expected values. For a word other than ``word0``, ``check()`` usually
-  returns ``true``.
+  message hold the expected values. For ``set_tempo``, ``set_time_signature``,
+  ``set_metronome``, ``set_key_signature``, and ``set_chord_name``, these include the
+  ``status_bank`` and ``form`` fields, which must be 0, and the ``address`` field, which
+  must be 1 for the first three and 0 or 1 for the others. For a word other than
+  ``word0``, ``check()`` usually returns ``true``.
 
 Construction and comparison
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
