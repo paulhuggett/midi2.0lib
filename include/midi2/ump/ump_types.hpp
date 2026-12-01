@@ -8254,42 +8254,72 @@ class text_common;
 
 }  // namespace midi2::ump::flex_data
 
+namespace midi2::ump::details {
+
+/// \brief Says where a Flex Data message in status bank 0 may be sent.
+enum class flex_data_address : std::uint8_t {
+  group,             ///< The message must be sent to a group (address 1).
+  channel_or_group,  ///< The message may be sent to a channel (address 0) or to a group (address 1).
+};
+
+/// \brief The first word of a Flex Data message in status bank 0 (Setup and Performance Events, M2-104 section 7.5.1,
+/// table 11). Each of these messages is complete in one UMP.
+///
+/// \tparam Status  The status value which identifies the message.
+/// \tparam Address  Whether the message must be sent to a group, or may be sent to a channel or to a group.
+template <ump::mt::flex_data Status, flex_data_address Address> class flex_data_setup_word0 : public word_base {
+public:
+  using word_base::word_base;
+  /// The status value which identifies this message.
+  static constexpr auto message = Status;
+  /// Default constructs the word with the mt and status fields set to the values which identify this message. If the
+  /// message must be sent to a group, the address field is set to 1 (group). All other fields are zero.
+  constexpr flex_data_setup_word0() noexcept {
+    this->init<mt, status>(message);
+    if constexpr (Address == flex_data_address::group) {
+      this->set<address>(1U);
+    }
+  }
+  /// Checks that the fields of this word hold valid values for this message: the status bank and format must be 0. The
+  /// address must be 1 (group) if the message must be sent to a group, and 0 (channel) or 1 (group) otherwise: 2 and 3
+  /// are reserved.
+  /// \returns True if the word is valid, false otherwise.
+  [[nodiscard]] constexpr bool check() const noexcept {
+    auto const addr = this->get<address>();
+    auto const valid_address = Address == flex_data_address::group ? addr == 1U : addr <= 1U;
+    return this->word_base::check<mt, status>(message) && this->get<status_bank>() == 0U && this->get<form>() == 0U &&
+           valid_address;
+  }
+
+  /// Defines the bit position of the mt (message-type) field. Always 0xD (message_type::flex_data).
+  using mt = adt::bit_range<28, 4>;
+  /// Defines the bit position of the group field. The group addresses the message to one of 16 groups (0x0-0xF).
+  using group = adt::bit_range<24, 4>;
+  /// Defines the bit position of the format (form) field. Always 0x0: a complete message in one UMP.
+  using form = adt::bit_range<22, 2>;
+  /// Defines the bit position of the address field: 0x0 the message is sent to the channel in the channel field; 0x1
+  /// the message is sent to the group (the channel field is ignored). Other values are reserved.
+  using address = adt::bit_range<20, 2>;
+  /// Defines the bit position of the channel field. The MIDI channel (0x0-0xF) to which the message is sent if the
+  /// address field is 0. Otherwise, it is reserved and should be 0.
+  using channel = adt::bit_range<16, 4>;
+  /// Defines the bit position of the status bank field. Always 0x00: setup and performance events.
+  using status_bank = adt::bit_range<8, 8>;
+  /// Defines the bit position of the status field. Always \p Status.
+  using status = adt::bit_range<0, 8>;
+};
+
+}  // end namespace midi2::ump::details
+
 // 7.5.3 Set Tempo Message
 /// \brief The Set Tempo message (section 7.5.3).
 class midi2::ump::flex_data::set_tempo {
 public:
-  /// \brief The first word of the Set Tempo message.
-  class word0 : public details::word_base {
+  /// \brief The first word of the Set Tempo message (M2-104 section 7.5.3).
+  class word0
+      : public details::flex_data_setup_word0<ump::mt::flex_data::set_tempo, details::flex_data_address::group> {
   public:
-    using word_base::word_base;
-    /// The status value which identifies this message.
-    static constexpr auto message = ump::mt::flex_data::set_tempo;
-    /// Default constructs the word with the mt and status fields set to the values which identify
-    /// this message. All other fields are zero.
-    constexpr word0() noexcept { this->init<mt, status>(message); }
-    /// Checks that the fields of this word hold valid values for this message.
-    /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
-
-    /// Defines the bit position of the mt (message-type) field. Always 0xD (message_type::flex_data).
-    using mt = adt::bit_range<28, 4>;
-    /// Defines the bit position of the group field.
-    using group = adt::bit_range<24, 4>;
-    /// Defines the bit position of the format (form) field: 0x0 a complete message in one UMP; 0x1 the start of a
-    /// message which spans two or more UMPs; 0x2 a continuation of such a message; 0x3 the end of a message which spans
-    /// two or more UMPs.
-    using form = adt::bit_range<22, 2>;
-    /// Defines the bit position of the address field: 0x0 the message is sent to the channel in the channel field; 0x1
-    /// the message is sent to the group (the channel field is ignored). Other values are reserved.
-    using address = adt::bit_range<20, 2>;
-    /// Defines the bit position of the channel field. The MIDI channel (0x0-0xF) to which the message is sent if the
-    /// address field is 0. Otherwise, it is reserved and should be 0.
-    using channel = adt::bit_range<16, 4>;
-    /// Defines the bit position of the status bank field. 0x00 for setup and performance events, 0x01 for metadata
-    /// text, 0x02 for performance text events.
-    using status_bank = adt::bit_range<8, 8>;
-    /// Defines the bit position of the status field. Always 0x00 (mt::flex_data::set_tempo).
-    using status = adt::bit_range<0, 8>;
+    using flex_data_setup_word0::flex_data_setup_word0;
   };
   /// \brief The second word of the Set Tempo message.
   class word1 : public details::word_base {
@@ -8437,38 +8467,11 @@ MIDI2_SPAN_CTOR(flex_data, set_tempo)  // Define the span constructor for flex_d
 /// \brief The Set Time Signature message (section 7.5.4).
 class midi2::ump::flex_data::set_time_signature {
 public:
-  /// \brief The first word of the Set Time Signature message.
-  class word0 : public details::word_base {
+  /// \brief The first word of the Set Time Signature message (M2-104 section 7.5.4).
+  class word0 : public details::flex_data_setup_word0<ump::mt::flex_data::set_time_signature,
+                                                      details::flex_data_address::group> {
   public:
-    using word_base::word_base;
-    /// The status value which identifies this message.
-    static constexpr auto message = ump::mt::flex_data::set_time_signature;
-    /// Default constructs the word with the mt and status fields set to the values which identify
-    /// this message. All other fields are zero.
-    constexpr word0() noexcept { this->init<mt, status>(message); }
-    /// Checks that the fields of this word hold valid values for this message.
-    /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
-
-    /// Defines the bit position of the mt (message-type) field. Always 0xD (message_type::flex_data).
-    using mt = adt::bit_range<28, 4>;
-    /// Defines the bit position of the group field.
-    using group = adt::bit_range<24, 4>;
-    /// Defines the bit position of the format (form) field: 0x0 a complete message in one UMP; 0x1 the start of a
-    /// message which spans two or more UMPs; 0x2 a continuation of such a message; 0x3 the end of a message which spans
-    /// two or more UMPs.
-    using form = adt::bit_range<22, 2>;
-    /// Defines the bit position of the address field: 0x0 the message is sent to the channel in the channel field; 0x1
-    /// the message is sent to the group (the channel field is ignored). Other values are reserved.
-    using address = adt::bit_range<20, 2>;
-    /// Defines the bit position of the channel field. The MIDI channel (0x0-0xF) to which the message is sent if the
-    /// address field is 0. Otherwise, it is reserved and should be 0.
-    using channel = adt::bit_range<16, 4>;
-    /// Defines the bit position of the status bank field. 0x00 for setup and performance events, 0x01 for metadata
-    /// text, 0x02 for performance text events.
-    using status_bank = adt::bit_range<8, 8>;
-    /// Defines the bit position of the status field. Always 0x01 (mt::flex_data::set_time_signature).
-    using status = adt::bit_range<0, 8>;
+    using flex_data_setup_word0::flex_data_setup_word0;
   };
   /// \brief The second word of the Set Time Signature message.
   class word1 : public details::word_base {
@@ -8647,38 +8650,11 @@ MIDI2_SPAN_CTOR(flex_data, set_time_signature)  // Define the span constructor f
 /// \brief The Set Metronome message (section 7.5.5).
 class midi2::ump::flex_data::set_metronome {
 public:
-  /// \brief The first word of the Set Metronome message.
-  class word0 : public details::word_base {
+  /// \brief The first word of the Set Metronome message (M2-104 section 7.5.5).
+  class word0
+      : public details::flex_data_setup_word0<ump::mt::flex_data::set_metronome, details::flex_data_address::group> {
   public:
-    using word_base::word_base;
-    /// The status value which identifies this message.
-    static constexpr auto message = ump::mt::flex_data::set_metronome;
-    /// Default constructs the word with the mt and status fields set to the values which identify
-    /// this message. All other fields are zero.
-    constexpr word0() noexcept { this->init<mt, status>(message); }
-    /// Checks that the fields of this word hold valid values for this message.
-    /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
-
-    /// Defines the bit position of the mt (message-type) field. Always 0xD (message_type::flex_data).
-    using mt = adt::bit_range<28, 4>;
-    /// Defines the bit position of the group field.
-    using group = adt::bit_range<24, 4>;
-    /// Defines the bit position of the format (form) field: 0x0 a complete message in one UMP; 0x1 the start of a
-    /// message which spans two or more UMPs; 0x2 a continuation of such a message; 0x3 the end of a message which spans
-    /// two or more UMPs.
-    using form = adt::bit_range<22, 2>;
-    /// Defines the bit position of the address field: 0x0 the message is sent to the channel in the channel field; 0x1
-    /// the message is sent to the group (the channel field is ignored). Other values are reserved.
-    using address = adt::bit_range<20, 2>;
-    /// Defines the bit position of the channel field. The MIDI channel (0x0-0xF) to which the message is sent if the
-    /// address field is 0. Otherwise, it is reserved and should be 0.
-    using channel = adt::bit_range<16, 4>;
-    /// Defines the bit position of the status bank field. 0x00 for setup and performance events, 0x01 for metadata
-    /// text, 0x02 for performance text events.
-    using status_bank = adt::bit_range<8, 8>;
-    /// Defines the bit position of the status field. Always 0x02 (mt::flex_data::set_metronome).
-    using status = adt::bit_range<0, 8>;
+    using flex_data_setup_word0::flex_data_setup_word0;
   };
   /// \brief The second word of the Set Metronome message.
   class word1 : public details::word_base {
@@ -9097,38 +9073,11 @@ enum class chord_type : std::uint8_t { MIDI2_CHORD_TYPE };
 /// \brief The Set Key Signature message (section 7.5.7).
 class midi2::ump::flex_data::set_key_signature {
 public:
-  /// \brief The first word of the Set Key Signature message.
-  class word0 : public details::word_base {
+  /// \brief The first word of the Set Key Signature message (M2-104 section 7.5.7).
+  class word0 : public details::flex_data_setup_word0<ump::mt::flex_data::set_key_signature,
+                                                      details::flex_data_address::channel_or_group> {
   public:
-    using word_base::word_base;
-    /// The status value which identifies this message.
-    static constexpr auto message = ump::mt::flex_data::set_key_signature;
-    /// Default constructs the word with the mt and status fields set to the values which identify
-    /// this message. All other fields are zero.
-    constexpr word0() noexcept { this->init<mt, status>(message); }
-    /// Checks that the fields of this word hold valid values for this message.
-    /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
-
-    /// Defines the bit position of the mt (message-type) field. Always 0xD (message_type::flex_data).
-    using mt = adt::bit_range<28, 4>;
-    /// Defines the bit position of the group field.
-    using group = adt::bit_range<24, 4>;
-    /// Defines the bit position of the format (form) field: 0x0 a complete message in one UMP; 0x1 the start of a
-    /// message which spans two or more UMPs; 0x2 a continuation of such a message; 0x3 the end of a message which spans
-    /// two or more UMPs.
-    using form = adt::bit_range<22, 2>;
-    /// Defines the bit position of the address field: 0x0 the message is sent to the channel in the channel field; 0x1
-    /// the message is sent to the group (the channel field is ignored). Other values are reserved.
-    using address = adt::bit_range<20, 2>;
-    /// Defines the bit position of the channel field. The MIDI channel (0x0-0xF) to which the message is sent if the
-    /// address field is 0. Otherwise, it is reserved and should be 0.
-    using channel = adt::bit_range<16, 4>;
-    /// Defines the bit position of the status bank field. 0x00 for setup and performance events, 0x01 for metadata
-    /// text, 0x02 for performance text events.
-    using status_bank = adt::bit_range<8, 8>;
-    /// Defines the bit position of the status field. Always 0x05 (mt::flex_data::set_key_signature).
-    using status = adt::bit_range<0, 8>;
+    using flex_data_setup_word0::flex_data_setup_word0;
   };
   /// \brief The second word of the Set Key Signature message.
   class word1 : public details::word_base {
@@ -9301,38 +9250,11 @@ MIDI2_SPAN_CTOR(flex_data, set_key_signature)  // Define the span constructor fo
 /// \brief This message declares the name of a chord.
 class midi2::ump::flex_data::set_chord_name {
 public:
-  /// Defines the fields of the first word of the set_chord_name message.
-  class word0 : public details::word_base {
+  /// \brief The first word of the Set Chord Name message (M2-104 section 7.5.8).
+  class word0 : public details::flex_data_setup_word0<ump::mt::flex_data::set_chord_name,
+                                                      details::flex_data_address::channel_or_group> {
   public:
-    using word_base::word_base;
-    /// The status value which identifies this message.
-    static constexpr auto message = ump::mt::flex_data::set_chord_name;
-    /// Default constructing word0 initializes the word0::mt and word0::status fields to define the
-    /// message type. Other fields are initialized to 0.
-    constexpr word0() noexcept { this->init<mt, status>(message); }
-    /// Checks that the fields of this message word are valid.
-    /// \returns True if the message word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
-
-    /// Defines the bit position of the mt (message-type) field. Always 0xD (message_type::flex_data).
-    using mt = adt::bit_range<28, 4>;
-    /// Defines the bit position of the group field. The group addresses the message to one of 16 groups (0x0-0xF).
-    using group = adt::bit_range<24, 4>;
-    /// Defines the bit position of the format (form) field: 0x0 a complete message in one UMP; 0x1 the start of a
-    /// message which spans two or more UMPs; 0x2 a continuation of such a message; 0x3 the end of a message which spans
-    /// two or more UMPs.
-    using form = adt::bit_range<22, 2>;
-    /// Defines the bit position of the address field: 0x0 the message is sent to the channel in the channel field; 0x1
-    /// the message is sent to the group (the channel field is ignored). Other values are reserved.
-    using address = adt::bit_range<20, 2>;
-    /// Defines the bit position of the channel field. The MIDI channel (0x0-0xF) to which the message is sent if the
-    /// address field is 0. Otherwise, it is reserved and should be 0.
-    using channel = adt::bit_range<16, 4>;
-    /// Defines the bit position of the status bank field. 0x00 for setup and performance events, 0x01 for metadata
-    /// text, 0x02 for performance text events.
-    using status_bank = adt::bit_range<8, 8>;
-    /// Defines the bit position of the status field. Always 0x06 (mt::flex_data::set_chord_name).
-    using status = adt::bit_range<0, 8>;
+    using flex_data_setup_word0::flex_data_setup_word0;
   };
   /// Defines the fields of the second word of the set_chord_name message.
   class word1 : public details::word_base {

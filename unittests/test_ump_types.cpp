@@ -342,6 +342,73 @@ TEST(UMPTypesSysex7, NumberOfBytesUpToMaxSize) {
   }
 }
 
+// M2-104-UM sections 7.5.3-7.5.5: Set Tempo, Set Time Signature, and Set Metronome are sent to a group (address 1),
+// in one UMP (format 0), in status bank 0.
+TEST(UMPTypesFlexDataSetTempo, DefaultIsValidAndAddressedToGroup) {
+  auto const message = midi2::ump::flex_data::set_tempo{};
+  EXPECT_EQ(message.address(), 1U);
+  EXPECT_TRUE(midi2::ump::check(message));
+}
+TEST(UMPTypesFlexDataSetTempo, ChannelAddressIsInvalid) {
+  EXPECT_FALSE(midi2::ump::check(midi2::ump::flex_data::set_tempo{}.address(0)));
+}
+TEST(UMPTypesFlexDataSetTempo, FormatOtherThanZeroIsInvalid) {
+  EXPECT_FALSE(midi2::ump::check(midi2::ump::flex_data::set_tempo{}.form(1)));
+}
+TEST(UMPTypesFlexDataSetTempo, StatusBankOtherThanZeroIsInvalid) {
+  EXPECT_FALSE(midi2::ump::check(midi2::ump::flex_data::set_tempo{}.status_bank(7)));
+}
+TEST(UMPTypesFlexDataSetTimeSignature, DefaultIsValidAndAddressedToGroup) {
+  auto const message = midi2::ump::flex_data::set_time_signature{};
+  EXPECT_EQ(message.address(), 1U);
+  EXPECT_TRUE(midi2::ump::check(message));
+}
+TEST(UMPTypesFlexDataSetTimeSignature, ChannelAddressIsInvalid) {
+  EXPECT_FALSE(midi2::ump::check(midi2::ump::flex_data::set_time_signature{}.address(0)));
+}
+TEST(UMPTypesFlexDataSetMetronome, DefaultIsValidAndAddressedToGroup) {
+  auto const message = midi2::ump::flex_data::set_metronome{};
+  EXPECT_EQ(message.address(), 1U);
+  EXPECT_TRUE(midi2::ump::check(message));
+}
+TEST(UMPTypesFlexDataSetMetronome, ChannelAddressIsInvalid) {
+  EXPECT_FALSE(midi2::ump::check(midi2::ump::flex_data::set_metronome{}.address(0)));
+}
+
+// M2-104-UM sections 7.5.1, 7.5.7, and 7.5.8: Set Key Signature and Set Chord Name may be sent to a channel (address 0)
+// or a group (address 1). Addresses 2 and 3 are reserved.
+TEST(UMPTypesFlexDataSetKeySignature, ChannelAndGroupAddressesAreValid) {
+  EXPECT_TRUE(midi2::ump::check(midi2::ump::flex_data::set_key_signature{}.address(0)));
+  EXPECT_TRUE(midi2::ump::check(midi2::ump::flex_data::set_key_signature{}.address(1)));
+}
+TEST(UMPTypesFlexDataSetKeySignature, ReservedAddressIsInvalid) {
+  EXPECT_FALSE(midi2::ump::check(midi2::ump::flex_data::set_key_signature{}.address(2)));
+  EXPECT_FALSE(midi2::ump::check(midi2::ump::flex_data::set_key_signature{}.address(3)));
+}
+TEST(UMPTypesFlexDataSetKeySignature, StatusBankOtherThanZeroIsInvalid) {
+  EXPECT_FALSE(midi2::ump::check(midi2::ump::flex_data::set_key_signature{}.status_bank(1)));
+}
+TEST(UMPTypesFlexDataSetChordName, ChannelAndGroupAddressesAreValid) {
+  EXPECT_TRUE(midi2::ump::check(midi2::ump::flex_data::set_chord_name{}.address(0)));
+  EXPECT_TRUE(midi2::ump::check(midi2::ump::flex_data::set_chord_name{}.address(1)));
+}
+TEST(UMPTypesFlexDataSetChordName, ReservedAddressIsInvalid) {
+  EXPECT_FALSE(midi2::ump::check(midi2::ump::flex_data::set_chord_name{}.address(3)));
+}
+// set_chord_name has no accessors for its format and status bank fields, so set them through the first word.
+TEST(UMPTypesFlexDataSetChordName, FormatOtherThanZeroIsInvalid) {
+  using midi2::ump::flex_data::set_chord_name;
+  auto message = set_chord_name{};
+  get<0>(message).set<set_chord_name::word0::form>(2U);
+  EXPECT_FALSE(midi2::ump::check(message));
+}
+TEST(UMPTypesFlexDataSetChordName, StatusBankOtherThanZeroIsInvalid) {
+  using midi2::ump::flex_data::set_chord_name;
+  auto message = set_chord_name{};
+  get<0>(message).set<set_chord_name::word0::status_bank>(1U);
+  EXPECT_FALSE(midi2::ump::check(message));
+}
+
 // M2-104-UM section 7.5.7: a key signature has up to 7 sharps or 7 flats; -8 means unknown or non-standard.
 TEST(UMPTypesFlexDataSetKeySignature, AllSharpsFlatsValuesAreValid) {
   using midi2::ump::flex_data::note;

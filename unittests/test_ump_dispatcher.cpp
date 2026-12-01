@@ -892,7 +892,7 @@ TEST_F(UMPDispatcherFlexData, SetChordName) {
   using midi2::ump::flex_data::sharps_flats;
   constexpr auto message = midi2::ump::flex_data::set_chord_name{}
                                .group(0x0F)
-                               .address(3)
+                               .address(0)
                                .channel(3)
                                .tonic_sharps_flats(sharps_flats::sharp)
                                .chord_tonic(note::e)
