@@ -12,20 +12,22 @@
 /// \brief Transcoders between Unicode and the 7-bit text used by MIDI-CI Property Exchange.
 ///
 /// MIDI-CI messages may only carry 7-bit data, so characters outside the ASCII range are written as JSON-style
-/// \\uXXXX escape sequences (using UTF-16 surrogate pairs where necessary) and a backslash character is written as
-/// \\\\. These are provided as specializations of icubaby::transcoder<> so that they may be used in the same way as
-/// icubaby's own transcoders.
+/// \\uXXXX escape sequences (using UTF-16 surrogate pairs where necessary). The encoder writes the contents of a
+/// JSON string value, so it also escapes the characters that JSON requires to be escaped. These are provided as
+/// specializations of icubaby::transcoder<> so that they may be used in the same way as icubaby's own transcoders.
 
 #ifndef MIDI2_CI_CI7TEXT_HPP
 #define MIDI2_CI_CI7TEXT_HPP
 
 // Standard library
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <type_traits>
+#include <utility>
 
 // icubaby library
 #include "icubaby/icubaby.hpp"
@@ -37,8 +39,11 @@ namespace icubaby {
 
 /// \brief Converts Unicode text to 7-bit MIDI-CI text.
 ///
-/// ASCII characters are copied to the output (with backslash escaped as \\\\); all other code points are written
-/// as \\uXXXX escape sequences.
+/// The output is the contents of a JSON string value, as M2-103 requires for Property Exchange: it can be placed
+/// between quotation marks. A quotation mark, a backslash, and the control characters U+0000 to U+001F are escaped
+/// as JSON requires (\\", \\\\, \\b, \\f, \\n, \\r, \\t, or \\u00XX). Other ASCII characters are copied to the
+/// output; all other code points are written as \\uXXXX escape sequences. Don't use it to encode a whole JSON document,
+/// whose quotation marks and escape sequences would be escaped again.
 ///
 /// \tparam InputEncoding  The type of the input code units (char8_t, char16_t, or char32_t).
 template <unicode_char_type InputEncoding> class transcoder<InputEncoding, char> {
@@ -100,10 +105,26 @@ private:
 
   template <std::output_iterator<char> OutputIterator>
   OutputIterator convert_from_32(char32_t code_unit, OutputIterator dest) {
-    if (code_unit < (1U << 7)) {
-      if (code_unit == '\\') {
-        *(dest++) = '\\';
-      }
+    // The characters that JSON requires to be escaped and which have a two-character escape sequence.
+    auto escape = '\0';
+    switch (code_unit) {
+    case U'"': escape = '"'; break;
+    case U'\\': escape = '\\'; break;
+    case U'\b': escape = 'b'; break;
+    case U'\f': escape = 'f'; break;
+    case U'\n': escape = 'n'; break;
+    case U'\r': escape = 'r'; break;
+    case U'\t': escape = 't'; break;
+    default: break;
+    }
+    if (escape != '\0') {
+      *(dest++) = '\\';
+      *(dest++) = escape;
+      return dest;
+    }
+    // Other ASCII characters are copied, except the control characters (U+0000 to U+001F), which JSON requires to be
+    // escaped. They, and every character outside ASCII, are written as \uXXXX.
+    if (code_unit >= 0x20 && code_unit < (1U << 7)) {
       *(dest++) = static_cast<char>(code_unit);
       return dest;
     }

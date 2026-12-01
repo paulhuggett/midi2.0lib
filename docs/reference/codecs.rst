@@ -85,11 +85,17 @@ which ``char`` stands for the 7-bit text of MIDI-CI messages. ``unicode_char_typ
 ``bool partial() const noexcept``
    ``true`` if the transcoder is part-way through a code point.
 
-``transcoder<InputEncoding, char>`` encodes Unicode as 7-bit text. A code point from
-U+0000 to U+007F is written as itself, except that a backslash is written as ``\\``.
-Every other code point is written as ``\uXXXX``, with four uppercase hexadecimal
-digits, or as two such escapes (a UTF-16 surrogate pair) if it is above U+FFFF.
-Malformed input is replaced with U+FFFD, which is then written as ``\uFFFD``.
+``transcoder<InputEncoding, char>`` encodes Unicode as the contents of a JSON string
+value in 7-bit text, as M2-103 requires: the result can be put between quotation marks
+in Property Exchange JSON. A quotation mark and a backslash are written as ``\"`` and
+``\\``, and backspace, form feed, line feed, carriage return, and tab as ``\b``,
+``\f``, ``\n``, ``\r``, and ``\t``. The other control characters, U+0000 to U+001F,
+are written as ``\u00XX``. Every other code point from U+0020 to U+007F is written as
+itself. A code point above U+007F is written as ``\uXXXX``, with four uppercase
+hexadecimal digits, or as two such escapes (a UTF-16 surrogate pair) if it is above
+U+FFFF. Malformed input is replaced with U+FFFD, which is then written as ``\uFFFD``.
+Don't encode a whole JSON document: its quotation marks and escapes would be escaped
+again.
 
 ``transcoder<char, OutputEncoding>`` decodes 7-bit text. It recognizes the escapes of
 JSON strings: ``\"``, ``\\``, ``\/``, ``\b``, ``\f``, ``\n``, ``\r``, ``\t``, and

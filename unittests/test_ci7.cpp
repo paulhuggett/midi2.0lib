@@ -142,6 +142,31 @@ TYPED_TEST(CI7TextEncode, ThresholdBetweenASCIIAndEscapes) {
   EXPECT_EQ(this->convert(str32), "\x7F\\u0080");
 }
 
+// JSON requires a quotation mark in a string value to be escaped.
+// NOLINTNEXTLINE
+TYPED_TEST(CI7TextEncode, QuotationMark) {
+  std::u32string const str32{'a', '"', 'b'};
+  EXPECT_EQ(this->convert(str32), R"(a\"b)");
+}
+// The control characters that have a two-character JSON escape sequence.
+// NOLINTNEXTLINE
+TYPED_TEST(CI7TextEncode, ShortControlEscapes) {
+  std::u32string const str32{'\b', '\f', '\n', '\r', '\t'};
+  EXPECT_EQ(this->convert(str32), R"(\b\f\n\r\t)");
+}
+// The other control characters are written as \uXXXX.
+// NOLINTNEXTLINE
+TYPED_TEST(CI7TextEncode, OtherControlCharacters) {
+  std::u32string const str32{char32_t{0x00}, char32_t{0x01}, char32_t{0x1F}};
+  EXPECT_EQ(this->convert(str32), R"(\u0000\u0001\u001F)");
+}
+// U+001F is the last control character; U+0020 (space) is copied.
+// NOLINTNEXTLINE
+TYPED_TEST(CI7TextEncode, ThresholdBetweenControlAndPrintable) {
+  std::u32string const str32{char32_t{0x1F}, char32_t{0x20}};
+  EXPECT_EQ(this->convert(str32), "\\u001F ");
+}
+
 // NOLINTNEXTLINE
 TYPED_TEST(CI7TextEncode, Utf16SurrogatePairs) {
   constexpr auto linear_bs_syllable_b015_mo = char32_t{0x10017};
@@ -368,6 +393,10 @@ FUZZ_TEST(CI7RoundTrip, RoundTrip);
 // NOLINTNEXTLINE
 TEST(CI7RoundTrip, Empty) {
   RoundTrip(std::vector<char32_t>{});
+}
+// NOLINTNEXTLINE
+TEST(CI7RoundTrip, QuotationMarkAndControlCharacters) {
+  RoundTrip(std::vector<char32_t>{'"', '\\', '\n', char32_t{0x00}, char32_t{0x1F}, char32_t{0x7F}});
 }
 
 }  // end anonymous namespace
