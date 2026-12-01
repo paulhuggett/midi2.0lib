@@ -201,18 +201,15 @@ namespaces. There are four variations of each, whose names end in `_null`,
 The MIDI-CI messages are described by types in the midi2::ci namespace (for
 example, midi2::ci::discovery). midi2::ci::create_message() writes a MIDI-CI
 message to an output range, given a midi2::ci::header and one of these types.
-It returns an iterator past the last byte written. The bytes do not include the
-F0 and F7 bytes that start and end a System Exclusive message.
-
-If the message does not fit, the iterator returned is equal to the end of the
-range, and part of the message may have been written. A message that fills the
-range exactly also returns the end of the range. To tell the two apart, use a
-range at least one byte larger than the largest message you will write:
+It returns a midi2::ci::create_message_result: `out` is an iterator past the
+last byte written, and `success` is false if the message did not fit (in which
+case part of it may have been written). The bytes do not include the F0 and F7
+bytes that start and end a System Exclusive message.
 
 ```cpp
-std::array<std::byte, max_size + 1> buffer{};
-auto const pos = midi2::ci::create_message(buffer.begin(), buffer.end(), header, discovery);
-if (pos == buffer.end()) {
+std::array<std::byte, max_size> buffer{};
+auto const [pos, success] = midi2::ci::create_message(buffer.begin(), buffer.end(), header, discovery);
+if (!success) {
   // The message is larger than max_size bytes
 }
 ```

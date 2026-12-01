@@ -44,11 +44,9 @@ template <typename Send> void send_sysex7(std::span<std::byte const> data, Send 
 
 // Writes a MIDI-CI message to a buffer and sends it as SysEx7 packets.
 template <typename Message, typename Send> void send_ci(ci::header const& header, Message const& message, Send send) {
-  // One byte larger than the largest message, so that reaching the end of the buffer means that the message is too
-  // large.
-  std::array<std::byte, max_sysex_size + 1> buffer{};
-  auto const last = ci::create_message(buffer.begin(), buffer.end(), header, message);
-  if (last == buffer.end()) {
+  std::array<std::byte, max_sysex_size> buffer{};
+  auto const [last, success] = ci::create_message(buffer.begin(), buffer.end(), header, message);
+  if (!success) {
     std::cerr << "message is too large\n";
     return;
   }

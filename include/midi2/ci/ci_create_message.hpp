@@ -12,11 +12,10 @@
 /// \brief Functions which serialize MIDI-CI messages to a sequence of bytes.
 ///
 /// Each create_message() overload writes a message to the range defined by an output iterator and a sentinel, and
-/// returns an iterator past the last byte written. A message is written in parts (the header, then the body), and a
-/// part is written only if there is room for all of it. If the message does not fit, the parts that did fit may have
-/// been written and the iterator returned is equal to the sentinel. A message that fills the range exactly also
-/// returns an iterator equal to the sentinel, so to tell the two apart, use a range which is at least one byte larger
-/// than the largest message to be written. When writing to an output iterator that cannot run out of space, such as
+/// returns a create_message_result: an iterator past the last byte written and a flag which is true if the whole
+/// message was written. A message is written in parts (the header, then the body), and a part is written only if there
+/// is room for all of it. If the message does not fit, the flag is false, the parts that did fit may have been written,
+/// and the iterator is equal to the sentinel. When writing to an output iterator that cannot run out of space, such as
 /// std::back_insert_iterator<>, use trivial_sentinel.
 
 #ifndef MIDI2_CI_CREATE_MESSAGE_HPP
@@ -30,10 +29,21 @@
 #include <iterator>
 #include <span>
 #include <type_traits>
+#include <utility>
 
 #include "midi2/ci/ci_types.hpp"
 
 namespace midi2::ci {
+
+/// \brief The result of create_message().
+/// \tparam O  The output iterator type passed to create_message().
+template <typename O> struct create_message_result {
+  /// An output iterator past the last byte written. If the message did not fit, this is equal to the sentinel.
+  O out;
+  /// True if the whole message was written; false if it did not fit in the output range or is not defined for the
+  /// MIDI-CI version in the header.
+  bool success;
+};
 
 /// \brief Private implementation details of the CI types and functions
 namespace details {
@@ -365,18 +375,20 @@ template <> struct type_to_packed<process_inquiry::midi_message_report_end> {
 /// \param first  Along with \p last, the iterator-sentinel pair defining the range to which the bytes are copied.
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are copied.
 /// \param t  The object whose bytes are to be copied.
-/// \returns An output iterator past the last element copied if there was sufficient space. If there was not
-///   sufficient space, nothing is copied and \p first is advanced as far as \p last.
+/// \returns An output iterator past the last element copied and true if there was sufficient space. If there was not
+///   sufficient space, nothing is copied, the iterator is \p first advanced as far as \p last, and the flag is false.
 template <typename T, std::output_iterator<std::byte> O, std::sentinel_for<O> S>
   requires(std::is_trivially_copyable_v<T> && alignof(T) == 1)
-constexpr O safe_copy(O first, S last, T const& t) {
+constexpr create_message_result<O> safe_copy(O first, S last, T const& t) {
   auto first2 = first;
   // Is there sufficient room? advance() returns the number of steps that it could not take before reaching last.
-  if (std::ranges::advance(first2, static_cast<std::iter_difference_t<O>>(sizeof(T)), last) == 0) {
-    // Yes: do the copy.
-    first2 = std::ranges::copy(std::bit_cast<std::byte const*>(&t), std::bit_cast<std::byte const*>(&t + 1), first).out;
+  if (std::ranges::advance(first2, static_cast<std::iter_difference_t<O>>(sizeof(T)), last) != 0) {
+    return {.out = std::move(first2), .success = false};
   }
-  return first2;
+  // There is: do the copy.
+  return {
+      .out = std::ranges::copy(std::bit_cast<std::byte const*>(&t), std::bit_cast<std::byte const*>(&t + 1), first).out,
+      .success = true};
 }
 
 /// \brief Writes the fixed-size part of a packed message followed by its variable-length tail.
@@ -389,23 +401,23 @@ constexpr O safe_copy(O first, S last, T const& t) {
 /// \param ptr  A pointer to the bytes of the fixed-size part of the message.
 /// \param size  The number of bytes of the fixed-size part of the message.
 /// \param span  The variable-length tail of the message.
-/// \returns An output iterator past the last element written. If there was not sufficient space, nothing is written
-///   and \p first is advanced as far as \p last.
-/// \note As with safe_copy(), a range which holds exactly the number of bytes required is filled. The iterator returned
-///   is then equal to \p last, as it is when there is not sufficient space.
+/// \returns An output iterator past the last element written and true if there was sufficient space. If there was not
+///   sufficient space, nothing is written, the iterator is \p first advanced as far as \p last, and the flag is false.
 template <typename ElementType, std::output_iterator<std::byte> O, std::sentinel_for<O> S>
   requires(std::is_trivially_copyable_v<ElementType> && alignof(ElementType) == 1)
-constexpr O write_packed_with_tail(O first, S const last, std::byte const* ptr, std::size_t const size,
-                                   std::span<ElementType const> const span) {
+constexpr create_message_result<O> write_packed_with_tail(O first, S const last, std::byte const* ptr,
+                                                          std::size_t const size,
+                                                          std::span<ElementType const> const span) {
   auto first2 = first;
   // Is there sufficient room? advance() returns the number of steps that it could not take before reaching last.
-  if (std::ranges::advance(first2, static_cast<std::iter_difference_t<O>>(size + span.size_bytes()), last) == 0) {
-    first = std::ranges::copy(ptr, ptr + size, first).out;
-    first2 = std::ranges::copy(
-                 std::span<std::byte const>{std::bit_cast<std::byte const*>(span.data()), span.size_bytes()}, first)
-                 .out;
+  if (std::ranges::advance(first2, static_cast<std::iter_difference_t<O>>(size + span.size_bytes()), last) != 0) {
+    return {.out = std::move(first2), .success = false};
   }
-  return first2;
+  first = std::ranges::copy(ptr, ptr + size, first).out;
+  return {.out = std::ranges::copy(
+                     std::span<std::byte const>{std::bit_cast<std::byte const*>(span.data()), span.size_bytes()}, first)
+                     .out,
+          .success = true};
 }
 
 /// \brief Writes a packed MIDI-CI message header.
@@ -416,9 +428,9 @@ constexpr O write_packed_with_tail(O first, S const last, std::byte const* ptr, 
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param h  The message header.
 /// \param id  The message type (Sub-ID#2).
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the header was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O write_header(O first, S const last, struct header const& h, message const id) {
+constexpr create_message_result<O> write_header(O first, S const last, struct header const& h, message const id) {
   auto hdr = static_cast<packed::header>(h);
   hdr.sub_id_2 = static_cast<std::byte>(id);
   return details::safe_copy(first, last, hdr);
@@ -434,14 +446,16 @@ constexpr O write_header(O first, S const last, struct header const& h, message 
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param t  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <typename ExternalType, typename InternalType, std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O write_header_body(O first, S const last, header const& hdr, InternalType const& t) {
-  first = write_header(first, last, hdr, details::type_to_packed<InternalType>::id);
+constexpr create_message_result<O> write_header_body(O first, S const last, header const& hdr, InternalType const& t) {
+  auto result = write_header(std::move(first), last, hdr, details::type_to_packed<InternalType>::id);
   if constexpr (!std::is_same_v<ExternalType, details::empty>) {
-    first = safe_copy(first, last, static_cast<ExternalType>(t));
+    if (result.success) {
+      result = safe_copy(std::move(result.out), last, static_cast<ExternalType>(t));
+    }
   }
-  return first;
+  return result;
 }
 
 /// \brief Wraps an array of bytes that is large enough to hold an instance of type \p T.
@@ -476,21 +490,27 @@ private:
 /// \param hdr  The message header.
 /// \param pe  The Property Exchange message.
 /// \param id  The message type (Sub-ID#2).
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S, property_exchange::property_exchange_type Pet>
-constexpr O write_pe(O first, S const last, header const& hdr, property_exchange::property_exchange<Pet> const& pe,
-                     message const id) {
-  first = details::write_header(first, last, hdr, id);
+constexpr create_message_result<O> write_pe(O first, S const last, header const& hdr,
+                                            property_exchange::property_exchange<Pet> const& pe, message const id) {
+  auto result = details::write_header(std::move(first), last, hdr, id);
+  if (!result.success) {
+    return result;
+  }
 
   using property_exchange::packed::property_exchange_pt1;
   using property_exchange::packed::property_exchange_pt2;
 
   byte_array_wrapper const part1{static_cast<property_exchange_pt1>(pe)};
-  first =
-      details::write_packed_with_tail(first, last, part1.data(), offsetof(property_exchange_pt1, header), pe.header);
+  result = details::write_packed_with_tail(std::move(result.out), last, part1.data(),
+                                           offsetof(property_exchange_pt1, header), pe.header);
+  if (!result.success) {
+    return result;
+  }
   byte_array_wrapper const part2{static_cast<property_exchange_pt2>(pe)};
-  first = details::write_packed_with_tail(first, last, part2.data(), offsetof(property_exchange_pt2, data), pe.data);
-  return first;
+  return details::write_packed_with_tail(std::move(result.out), last, part2.data(),
+                                         offsetof(property_exchange_pt2, data), pe.data);
 }
 
 }  // end namespace details
@@ -531,7 +551,7 @@ struct trivial_sentinel {
 ///
 /// The packed layout used for the body is selected by the version field of \p hdr: version 1 uses the version 1
 /// layout; any other version uses the version 2 layout. If the message is not defined for version 1, nothing is
-/// written.
+/// written and the result's success flag is false.
 ///
 /// \tparam T  The type of the message: one whose body has a fixed size, such as discovery or invalidate_muid.
 /// \tparam O  An output iterator type which accepts std::byte values.
@@ -540,18 +560,19 @@ struct trivial_sentinel {
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param t  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 /// \note The bytes written do not include the F0 (start) and F7 (end) System Exclusive bytes.
 template <details::fixed_size_message T, std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr, T const& t) {
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr, T const& t) {
   if (hdr.version == b7{1U}) {
     using v1_type = details::type_to_packed<T>::v1;
-    if constexpr (!std::is_same_v<v1_type, details::not_available>) {
-      first = details::write_header_body<v1_type>(first, last, hdr, t);
+    if constexpr (std::is_same_v<v1_type, details::not_available>) {
+      return {.out = std::move(first), .success = false};
+    } else {
+      return details::write_header_body<v1_type>(std::move(first), last, hdr, t);
     }
-    return first;
   }
-  return details::write_header_body<typename details::type_to_packed<T>::v2>(first, last, hdr, t);
+  return details::write_header_body<typename details::type_to_packed<T>::v2>(std::move(first), last, hdr, t);
 }
 
 /// \brief Serializes a Reply to Endpoint message.
@@ -562,13 +583,17 @@ constexpr O create_message(O first, S const last, header const& hdr, T const& t)
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param reply  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr, endpoint_reply const& reply) {
-  first = details::write_header(first, last, hdr, details::type_to_packed<endpoint_reply>::id);
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr,
+                                                  endpoint_reply const& reply) {
+  auto result = details::write_header(std::move(first), last, hdr, details::type_to_packed<endpoint_reply>::id);
+  if (!result.success) {
+    return result;
+  }
   details::byte_array_wrapper const v1{static_cast<packed::endpoint_reply_v1>(reply)};
-  return details::write_packed_with_tail(first, last, v1.data(), offsetof(packed::endpoint_reply_v1, data),
-                                         reply.information);
+  return details::write_packed_with_tail(std::move(result.out), last, v1.data(),
+                                         offsetof(packed::endpoint_reply_v1, data), reply.information);
 }
 
 /// \brief Serializes a MIDI-CI ACK message.
@@ -579,12 +604,16 @@ constexpr O create_message(O first, S const last, header const& hdr, endpoint_re
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param ack  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr, struct ack const& ack) {
-  first = details::write_header(first, last, hdr, details::type_to_packed<struct ack>::id);
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr, struct ack const& ack) {
+  auto result = details::write_header(std::move(first), last, hdr, details::type_to_packed<struct ack>::id);
+  if (!result.success) {
+    return result;
+  }
   details::byte_array_wrapper const v1{static_cast<packed::ack_v1>(ack)};
-  return details::write_packed_with_tail(first, last, v1.data(), offsetof(packed::ack_v1, message), ack.message);
+  return details::write_packed_with_tail(std::move(result.out), last, v1.data(), offsetof(packed::ack_v1, message),
+                                         ack.message);
 }
 
 /// \brief Serializes a MIDI-CI NAK message.
@@ -596,15 +625,16 @@ constexpr O create_message(O first, S const last, header const& hdr, struct ack 
 /// \param hdr  The message header.
 /// \param nak  The message.
 /// \note If the header version is 1, only the header is written because version 1 NAK messages have no body.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S last, header const& hdr, struct nak const& nak) {
-  first = details::write_header(first, last, hdr, details::type_to_packed<struct nak>::id);
-  if (hdr.version == b7{1U}) {
-    return first;
+constexpr create_message_result<O> create_message(O first, S last, header const& hdr, struct nak const& nak) {
+  auto result = details::write_header(std::move(first), last, hdr, details::type_to_packed<struct nak>::id);
+  if (!result.success || hdr.version == b7{1U}) {
+    return result;
   }
   details::byte_array_wrapper const v2{static_cast<packed::nak_v2>(nak)};
-  return details::write_packed_with_tail(first, last, v2.data(), offsetof(packed::nak_v2, message), nak.message);
+  return details::write_packed_with_tail(std::move(result.out), last, v2.data(), offsetof(packed::nak_v2, message),
+                                         nak.message);
 }
 
 /// \brief Serializes a Reply to Profile Details Inquiry message.
@@ -615,14 +645,19 @@ constexpr O create_message(O first, S last, header const& hdr, struct nak const&
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param reply  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr,
-                           profile_configuration::details_reply const& reply) {
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr,
+                                                  profile_configuration::details_reply const& reply) {
   using profile_configuration::packed::details_reply_v1;
-  first = details::write_header(first, last, hdr, details::type_to_packed<profile_configuration::details_reply>::id);
+  auto result = details::write_header(std::move(first), last, hdr,
+                                      details::type_to_packed<profile_configuration::details_reply>::id);
+  if (!result.success) {
+    return result;
+  }
   details::byte_array_wrapper const v1{static_cast<details_reply_v1>(reply)};
-  return details::write_packed_with_tail(first, last, v1.data(), offsetof(details_reply_v1, data), reply.data);
+  return details::write_packed_with_tail(std::move(result.out), last, v1.data(), offsetof(details_reply_v1, data),
+                                         reply.data);
 }
 
 /// \brief Serializes a Reply to Profile Inquiry message.
@@ -633,21 +668,27 @@ constexpr O create_message(O first, S const last, header const& hdr,
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param reply  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr,
-                           profile_configuration::inquiry_reply const& reply) {
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr,
+                                                  profile_configuration::inquiry_reply const& reply) {
   using profile_configuration::packed::inquiry_reply_v1_pt1;
   using profile_configuration::packed::inquiry_reply_v1_pt2;
 
-  first = details::write_header(first, last, hdr, details::type_to_packed<profile_configuration::inquiry_reply>::id);
+  auto result = details::write_header(std::move(first), last, hdr,
+                                      details::type_to_packed<profile_configuration::inquiry_reply>::id);
+  if (!result.success) {
+    return result;
+  }
   details::byte_array_wrapper const part1{static_cast<inquiry_reply_v1_pt1>(reply)};
-  first =
-      details::write_packed_with_tail(first, last, part1.data(), offsetof(inquiry_reply_v1_pt1, ids), reply.enabled);
+  result = details::write_packed_with_tail(std::move(result.out), last, part1.data(),
+                                           offsetof(inquiry_reply_v1_pt1, ids), reply.enabled);
+  if (!result.success) {
+    return result;
+  }
   details::byte_array_wrapper const part2{static_cast<inquiry_reply_v1_pt2>(reply)};
-  first =
-      details::write_packed_with_tail(first, last, part2.data(), offsetof(inquiry_reply_v1_pt2, ids), reply.disabled);
-  return first;
+  return details::write_packed_with_tail(std::move(result.out), last, part2.data(), offsetof(inquiry_reply_v1_pt2, ids),
+                                         reply.disabled);
 }
 
 /// \brief Serializes a Profile Specific Data message.
@@ -658,13 +699,19 @@ constexpr O create_message(O first, S const last, header const& hdr,
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param sd  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr, profile_configuration::specific_data const& sd) {
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr,
+                                                  profile_configuration::specific_data const& sd) {
   using profile_configuration::packed::specific_data_v1;
-  first = details::write_header(first, last, hdr, details::type_to_packed<profile_configuration::specific_data>::id);
+  auto result = details::write_header(std::move(first), last, hdr,
+                                      details::type_to_packed<profile_configuration::specific_data>::id);
+  if (!result.success) {
+    return result;
+  }
   details::byte_array_wrapper const v1{static_cast<specific_data_v1>(sd)};
-  return details::write_packed_with_tail(first, last, v1.data(), offsetof(specific_data_v1, data), sd.data);
+  return details::write_packed_with_tail(std::move(result.out), last, v1.data(), offsetof(specific_data_v1, data),
+                                         sd.data);
 }
 
 /// \brief Serializes an Inquiry: Get Property Data message.
@@ -675,9 +722,10 @@ constexpr O create_message(O first, S const last, header const& hdr, profile_con
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param pe  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr, property_exchange::get const& pe) {
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr,
+                                                  property_exchange::get const& pe) {
   return details::write_pe(first, last, hdr, pe, details::type_to_packed<std::remove_cvref_t<decltype(pe)>>::id);
 }
 /// \brief Serializes a Reply to Get Property Data message.
@@ -688,9 +736,10 @@ constexpr O create_message(O first, S const last, header const& hdr, property_ex
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param pe  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr, property_exchange::get_reply const& pe) {
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr,
+                                                  property_exchange::get_reply const& pe) {
   return details::write_pe(first, last, hdr, pe, details::type_to_packed<std::remove_cvref_t<decltype(pe)>>::id);
 }
 /// \brief Serializes an Inquiry: Set Property Data message.
@@ -701,9 +750,10 @@ constexpr O create_message(O first, S const last, header const& hdr, property_ex
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param pe  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr, property_exchange::set const& pe) {
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr,
+                                                  property_exchange::set const& pe) {
   return details::write_pe(first, last, hdr, pe, details::type_to_packed<std::remove_cvref_t<decltype(pe)>>::id);
 }
 /// \brief Serializes a Reply to Set Property Data message.
@@ -714,9 +764,10 @@ constexpr O create_message(O first, S const last, header const& hdr, property_ex
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param pe  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr, property_exchange::set_reply const& pe) {
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr,
+                                                  property_exchange::set_reply const& pe) {
   return details::write_pe(first, last, hdr, pe, details::type_to_packed<std::remove_cvref_t<decltype(pe)>>::id);
 }
 /// \brief Serializes a Subscription message.
@@ -727,9 +778,10 @@ constexpr O create_message(O first, S const last, header const& hdr, property_ex
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param pe  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr, property_exchange::subscription const& pe) {
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr,
+                                                  property_exchange::subscription const& pe) {
   return details::write_pe(first, last, hdr, pe, details::type_to_packed<std::remove_cvref_t<decltype(pe)>>::id);
 }
 /// \brief Serializes a Reply to Subscription message.
@@ -740,9 +792,10 @@ constexpr O create_message(O first, S const last, header const& hdr, property_ex
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param pe  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr, property_exchange::subscription_reply const& pe) {
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr,
+                                                  property_exchange::subscription_reply const& pe) {
   return details::write_pe(first, last, hdr, pe, details::type_to_packed<std::remove_cvref_t<decltype(pe)>>::id);
 }
 /// \brief Serializes a Notify message.
@@ -753,9 +806,10 @@ constexpr O create_message(O first, S const last, header const& hdr, property_ex
 /// \param last  Along with \p first, the iterator-sentinel pair defining the range to which the bytes are written.
 /// \param hdr  The message header.
 /// \param pe  The message.
-/// \returns An output iterator past the last element written.
+/// \returns An output iterator past the last element written and true if the whole message was written.
 template <std::output_iterator<std::byte> O, std::sentinel_for<O> S>
-constexpr O create_message(O first, S const last, header const& hdr, property_exchange::notify const& pe) {
+constexpr create_message_result<O> create_message(O first, S const last, header const& hdr,
+                                                  property_exchange::notify const& pe) {
   return details::write_pe(first, last, hdr, pe, details::type_to_packed<std::remove_cvref_t<decltype(pe)>>::id);
 }
 

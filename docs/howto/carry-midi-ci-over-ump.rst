@@ -45,10 +45,8 @@ Sending
 -------
 
 * ``create_message()`` writes to a range given as an iterator and a sentinel. It returns
-  an iterator past the last byte written. If the message doesn't fit, it returns the end
-  of the range, but a message that exactly fills the range does too. So the buffer is
-  one byte larger than the largest message, and reaching the end means that the message
-  is too large.
+  a :cpp:struct:`midi2::ci::create_message_result`: ``out`` is an iterator past the last
+  byte written, and ``success`` is ``false`` if the message doesn't fit.
 * ``send_sysex7()`` splits the bytes into packets, as described in
   :doc:`send-and-receive-sysex7`. The projection passed to ``data()`` converts each
   ``std::byte`` to the integer type of a packet's data bytes.

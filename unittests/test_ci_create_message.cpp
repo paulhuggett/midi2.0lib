@@ -72,16 +72,20 @@ protected:
     return message;
   }
 
+  /// The result of make_bounded_message().
+  struct bounded_message {
+    std::vector<std::byte> buffer;  ///< The buffer to which the message was written.
+    std::ptrdiff_t written;         ///< The distance from the start of the buffer to the iterator returned.
+    bool success;                   ///< The success flag returned by create_message().
+  };
   /// Writes a message to a buffer of \p size bytes, each initially 0xFF.
-  /// \returns The buffer and the number of bytes between the start of the buffer and the iterator returned by
-  ///   create_message().
   template <typename Content>
-  static std::pair<std::vector<std::byte>, std::ptrdiff_t> make_bounded_message(struct midi2::ci::header const& hdr,
-                                                                                Content const& content,
-                                                                                std::size_t const size) {
+  static bounded_message make_bounded_message(struct midi2::ci::header const& hdr, Content const& content,
+                                              std::size_t const size) {
     std::vector<std::byte> buffer(size, 0xFF_b);
     auto const result = midi2::ci::create_message(buffer.begin(), buffer.end(), hdr, content);
-    return {buffer, result - buffer.begin()};
+    auto const written = result.out - buffer.begin();
+    return {.buffer = std::move(buffer), .written = written, .success = result.success};
   }
 
   /// Checks that a message is correctly written to a buffer which is exactly the size of the message and to a buffer
@@ -92,13 +96,15 @@ protected:
     ASSERT_FALSE(expected.empty());
     {
       SCOPED_TRACE("exact size buffer");
-      auto const [buffer, written] = make_bounded_message(hdr, content, expected.size());
+      auto const [buffer, written, success] = make_bounded_message(hdr, content, expected.size());
+      EXPECT_TRUE(success);
       EXPECT_THAT(buffer, testing::ElementsAreArray(expected));
       EXPECT_EQ(written, std::ssize(expected));
     }
     {
       SCOPED_TRACE("buffer one byte larger than the message");
-      auto const [buffer, written] = make_bounded_message(hdr, content, expected.size() + 1U);
+      auto const [buffer, written, success] = make_bounded_message(hdr, content, expected.size() + 1U);
+      EXPECT_TRUE(success);
       EXPECT_THAT(std::span{buffer}.first(expected.size()), testing::ElementsAreArray(expected));
       EXPECT_EQ(buffer.back(), 0xFF_b) << "the byte following the message should not be written";
       EXPECT_EQ(written, std::ssize(expected));
@@ -137,13 +143,131 @@ TEST_F(CICreateMessage, BoundedTwoPartsWithTails) {
                                           .data = {},
                                       });
 }
-// A buffer which is too small: the result is the end of the buffer.
+// A buffer which is too small: success is false and the iterator is the end of the buffer.
 // NOLINTNEXTLINE
 TEST_F(CICreateMessage, BoundedBufferTooSmall) {
   midi2::ci::endpoint const content{.status = 0x2A_b7};
   auto const expected = make_message(bounded_hdr_, content);
-  auto const [buffer, written] = make_bounded_message(bounded_hdr_, content, expected.size() - 1U);
+  auto const [buffer, written, success] = make_bounded_message(bounded_hdr_, content, expected.size() - 1U);
+  EXPECT_FALSE(success);
   EXPECT_EQ(written, std::ssize(buffer));
+}
+// A buffer which is too small for the header.
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, BoundedBufferTooSmallForHeader) {
+  auto const [buffer, written, success] =
+      make_bounded_message(bounded_hdr_, midi2::ci::process_inquiry::midi_message_report_end{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+  EXPECT_THAT(buffer, testing::Each(0xFF_b));
+}
+// A buffer which is too small for a variable-length tail.
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, BoundedBufferTooSmallForTail) {
+  std::array const information{2_b7, 3_b7, 5_b7, 7_b7};
+  midi2::ci::endpoint_reply const content{.status = 0x2A_b7, .information = information};
+  auto const expected = make_message(bounded_hdr_, content);
+  auto const [buffer, written, success] = make_bounded_message(bounded_hdr_, content, expected.size() - 1U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// A buffer which is too small for the second part of a Property Exchange message.
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, BoundedBufferTooSmallForSecondPart) {
+  using midi2::ci::property_exchange::chunk_info;
+  std::array const data{0x7B_b, 0x7D_b};  // "{}"
+  midi2::ci::property_exchange::set const content{
+      .chunk = chunk_info{.number_of_chunks = 1_b14, .chunk_number = 1_b14},
+      .request = 1_b7,
+      .header = std::string_view{R"({"resource":"DeviceInfo"})"},
+      .data = data,
+  };
+  auto const expected = make_message(bounded_hdr_, content);
+  auto const [buffer, written, success] = make_bounded_message(bounded_hdr_, content, expected.size() - 1U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// Each message stops writing when the buffer is too small for its header.
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, EndpointReplyBufferTooSmallForHeader) {
+  auto const [buffer, written, success] = make_bounded_message(bounded_hdr_, midi2::ci::endpoint_reply{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, AckBufferTooSmallForHeader) {
+  auto const [buffer, written, success] = make_bounded_message(bounded_hdr_, midi2::ci::ack{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, ProfileDetailsReplyBufferTooSmallForHeader) {
+  auto const [buffer, written, success] =
+      make_bounded_message(bounded_hdr_, midi2::ci::profile_configuration::details_reply{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, ProfileInquiryReplyBufferTooSmallForHeader) {
+  auto const [buffer, written, success] =
+      make_bounded_message(bounded_hdr_, midi2::ci::profile_configuration::inquiry_reply{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// The header fits but the list of enabled profiles doesn't.
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, ProfileInquiryReplyBufferTooSmallForFirstPart) {
+  auto const [buffer, written, success] =
+      make_bounded_message(bounded_hdr_, midi2::ci::profile_configuration::inquiry_reply{}, 14U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, ProfileSpecificDataBufferTooSmallForHeader) {
+  auto const [buffer, written, success] =
+      make_bounded_message(bounded_hdr_, midi2::ci::profile_configuration::specific_data{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, PropertyExchangeBufferTooSmallForHeader) {
+  auto const [buffer, written, success] = make_bounded_message(bounded_hdr_, midi2::ci::property_exchange::get{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// The header fits but the first part of the Property Exchange message doesn't.
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, PropertyExchangeBufferTooSmallForFirstPart) {
+  using midi2::ci::property_exchange::chunk_info;
+  midi2::ci::property_exchange::get const content{
+      .chunk = chunk_info{.number_of_chunks = 1_b14, .chunk_number = 1_b14},
+      .request = 1_b7,
+      .header = std::string_view{R"({"resource":"DeviceInfo"})"},
+      .data = {},
+  };
+  auto const [buffer, written, success] = make_bounded_message(bounded_hdr_, content, 14U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// Process Inquiry messages are not defined for MIDI-CI version 1, so nothing is written.
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, NotDefinedForVersion1) {
+  auto hdr = bounded_hdr_;
+  hdr.version = 1_b7;
+  auto const [buffer, written, success] =
+      make_bounded_message(hdr, midi2::ci::process_inquiry::midi_message_report_end{}, 64U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, 0);
+  EXPECT_THAT(buffer, testing::Each(0xFF_b));
+}
+// An output iterator that can't run out of space always succeeds.
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, TrivialSentinelSucceeds) {
+  std::vector<std::byte> message;
+  auto const result = midi2::ci::create_message(std::back_inserter(message), midi2::ci::trivial_sentinel{},
+                                                bounded_hdr_, midi2::ci::endpoint{.status = 0x2A_b7});
+  EXPECT_TRUE(result.success);
+  EXPECT_EQ(message, make_message(bounded_hdr_, midi2::ci::endpoint{.status = 0x2A_b7}));
 }
 
 TEST_F(CICreateMessage, DiscoveryV1) {

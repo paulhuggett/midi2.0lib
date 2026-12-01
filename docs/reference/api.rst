@@ -133,6 +133,9 @@ MIDI-CI messages
 .. doxygenstruct:: midi2::ci::trivial_sentinel
    :members:
 
+.. doxygenstruct:: midi2::ci::create_message_result
+   :members:
+
 ``create_message()`` has one overload for the messages whose body has a fixed size, and
 one for each message with variable-length data:
 
