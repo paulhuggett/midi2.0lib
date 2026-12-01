@@ -187,6 +187,68 @@ TEST_F(CICreateMessage, BoundedBufferTooSmallForSecondPart) {
   EXPECT_FALSE(success);
   EXPECT_EQ(written, std::ssize(buffer));
 }
+// Each message stops writing when the buffer is too small for its header.
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, EndpointReplyBufferTooSmallForHeader) {
+  auto const [buffer, written, success] = make_bounded_message(bounded_hdr_, midi2::ci::endpoint_reply{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, AckBufferTooSmallForHeader) {
+  auto const [buffer, written, success] = make_bounded_message(bounded_hdr_, midi2::ci::ack{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, ProfileDetailsReplyBufferTooSmallForHeader) {
+  auto const [buffer, written, success] =
+      make_bounded_message(bounded_hdr_, midi2::ci::profile_configuration::details_reply{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, ProfileInquiryReplyBufferTooSmallForHeader) {
+  auto const [buffer, written, success] =
+      make_bounded_message(bounded_hdr_, midi2::ci::profile_configuration::inquiry_reply{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// The header fits but the list of enabled profiles doesn't.
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, ProfileInquiryReplyBufferTooSmallForFirstPart) {
+  auto const [buffer, written, success] =
+      make_bounded_message(bounded_hdr_, midi2::ci::profile_configuration::inquiry_reply{}, 14U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, ProfileSpecificDataBufferTooSmallForHeader) {
+  auto const [buffer, written, success] =
+      make_bounded_message(bounded_hdr_, midi2::ci::profile_configuration::specific_data{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, PropertyExchangeBufferTooSmallForHeader) {
+  auto const [buffer, written, success] = make_bounded_message(bounded_hdr_, midi2::ci::property_exchange::get{}, 12U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
+// The header fits but the first part of the Property Exchange message doesn't.
+// NOLINTNEXTLINE
+TEST_F(CICreateMessage, PropertyExchangeBufferTooSmallForFirstPart) {
+  using midi2::ci::property_exchange::chunk_info;
+  midi2::ci::property_exchange::get const content{
+      .chunk = chunk_info{.number_of_chunks = 1_b14, .chunk_number = 1_b14},
+      .request = 1_b7,
+      .header = std::string_view{R"({"resource":"DeviceInfo"})"},
+      .data = {},
+  };
+  auto const [buffer, written, success] = make_bounded_message(bounded_hdr_, content, 14U);
+  EXPECT_FALSE(success);
+  EXPECT_EQ(written, std::ssize(buffer));
+}
 // Process Inquiry messages are not defined for MIDI-CI version 1, so nothing is written.
 // NOLINTNEXTLINE
 TEST_F(CICreateMessage, NotDefinedForVersion1) {
