@@ -204,8 +204,7 @@ A few behaviours are worth knowing before you start. Each is covered in more det
 the reference.
 
 * Drain a translator after every ``push()``. A translator's output FIFO holds only as
-  much as one input value can produce (at most eight bytes or four words). Output that
-  doesn't fit is lost.
+  much as one input value can produce. Output that doesn't fit is lost.
 * The spans in a received MIDI-CI message, such as the header and property data of a
   Property Exchange message, refer to the dispatcher's buffer. They are valid only until
   the handler returns, so copy anything you need to keep.

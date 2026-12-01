@@ -153,9 +153,10 @@ private:
         return;
       }
       // Any status byte other than a System Real Time message ends a System Exclusive message in a MIDI 1.0
-      // bytestream. If a message from another group interrupts one that is in progress, end it here with 0xF7 so
-      // that the receiver sees a complete message. The rest of the interrupted message is then discarded.
-      if (sysex_group && s != sysex_start_byte && s != sysex_stop_byte) {
+      // bytestream, but an EOX (0xF7) should always be sent at its end (MIDI 1.0 Detailed Specification 4.2.1). If
+      // a message from another group, or a new System Exclusive message, interrupts one that is in progress, end it
+      // here with 0xF7. The rest of the interrupted message is then discarded.
+      if (sysex_group && s != sysex_stop_byte) {
         output.push_back(sysex_stop_byte);
         sysex_group.reset();
       }
@@ -189,7 +190,9 @@ private:
     /// The group of the System Exclusive message that is in progress in the output: 0xF0 has been emitted but 0xF7
     /// has not. A MIDI 1.0 bytestream can carry only one System Exclusive message at a time.
     std::optional<std::uint8_t> sysex_group;
-    adt::fifo<std::byte, 8> output;
+    /// The largest output from one UMP is 9 bytes: a SysEx7 "complete in one" packet that interrupts a System
+    /// Exclusive message in progress produces 0xF7, 0xF0, six data bytes, and 0xF7.
+    adt::fifo<std::byte, 16> output;
   };
 
   struct to_bytestream_config {

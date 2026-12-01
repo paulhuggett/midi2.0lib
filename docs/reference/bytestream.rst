@@ -117,7 +117,9 @@ Translation:
 * A sequence of SysEx7 packets becomes ``F0``, the data bytes, and ``F7``. A Continue or
   End packet is discarded unless it continues the System Exclusive message in progress,
   which was started by a Start packet from the same group. A "complete in one" packet
-  with no data bytes is discarded.
+  with no data bytes is discarded. A Start or "complete in one" packet from the same
+  group that arrives while a message is in progress ends that message with ``F7``
+  before it starts the new one.
 * UMPs from different groups may be interleaved, but a bytestream can carry only one
   System Exclusive message at a time. While one group's message is in progress, SysEx7
   packets from the other groups are discarded. A Channel Voice or System Common message
@@ -127,7 +129,7 @@ Translation:
 * Every other message is discarded. That includes MIDI 2.0 Channel Voice messages: pass
   them to a :cpp:class:`midi2::ump::to_midi1` first.
 
-For each word of input there are at most eight bytes of output.
+For each word of input there are at most nine bytes of output.
 
 ``usbm1_to_bytestream``
 -----------------------
