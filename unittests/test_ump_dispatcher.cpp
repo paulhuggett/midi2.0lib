@@ -947,6 +947,31 @@ TEST_F(UMPDispatcherFlexData, Text) {
   EXPECT_CALL(config_.flex, text(config_.context, message)).Times(1);
   this->apply(message);
 }
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, PerformanceText) {
+  auto message = midi2::ump::flex_data::text_common{}.group(0).form(0).address(1).channel(0).status_bank(2).status(1);
+  message[0] = 'l';
+  message[1] = 'a';
+  EXPECT_CALL(config_.flex, text(config_.context, message)).Times(1);
+  this->apply(message);
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, ReservedStatusBank3) {
+  // Status banks 0x03-0xFF are reserved (M2-104 table 11): they are not text messages.
+  auto const message = midi2::ump::flex_data::text_common{}.group(0).form(0).address(1).status_bank(3).status(1);
+  EXPECT_CALL(config_.utility,
+              unknown(config_.context, ElementsAre(std::uint32_t{get<0>(message)}, std::uint32_t{get<1>(message)},
+                                                   std::uint32_t{get<2>(message)}, std::uint32_t{get<3>(message)})));
+  this->apply(message);
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, ReservedStatusBankFF) {
+  auto const message = midi2::ump::flex_data::text_common{}.group(0).form(0).address(1).status_bank(0xFF).status(1);
+  EXPECT_CALL(config_.utility,
+              unknown(config_.context, ElementsAre(std::uint32_t{get<0>(message)}, std::uint32_t{get<1>(message)},
+                                                   std::uint32_t{get<2>(message)}, std::uint32_t{get<3>(message)})));
+  this->apply(message);
+}
 
 // A context type which can be neither copied nor moved.
 struct pinned_context {

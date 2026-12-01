@@ -103,10 +103,11 @@ These messages are passed to ``config().utility.unknown(context, words)``, where
 * a message with a reserved message type (0x6 to 0xC, and 0xE);
 * a message with a reserved or unknown status within a known message type;
 * a Flex Data message with a status bank of 0 and a status that isn't one of the five
-  listed below.
+  listed below;
+* a Flex Data message with a reserved status bank (0x03 to 0xFF).
 
-A Flex Data message with a status bank other than 0 is passed to
-``config().flex.text(context, m)`` as a ``flex_data::text_common``.
+A Flex Data message with a status bank of 1 (Metadata Text) or 2 (Performance Text
+Events) is passed to ``config().flex.text(context, m)`` as a ``flex_data::text_common``.
 
 The dispatcher doesn't check any other field. In particular, it doesn't filter by group,
 and it doesn't assemble a SysEx or Stream message that spans several packets: each
