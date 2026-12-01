@@ -47,7 +47,7 @@ void to_ump::convert(std::byte b0, std::byte b1, std::byte b2) noexcept {
   assert((b1 & std::byte{0x80}) == std::byte{0U} && (b2 & std::byte{0x80U}) == std::byte{0U} &&
          "The top bit of b1 and b2 must be zero");
   assert(std::to_underlying(b0) != std::to_underlying(status::sysex_start));
-  assert(to_integer<unsigned>(group_) < (1U << 5));
+  assert(to_integer<unsigned>(group_) < (1U << 4));
 
   auto const mt = to_underlying(b0) >= std::to_underlying(status::sysex_start) ? ump::message_type::system
                                                                                : ump::message_type::m1cvm;
@@ -163,7 +163,6 @@ void to_ump::end_system_common() noexcept {
 }
 
 void to_ump::reset() noexcept {
-  group_ = std::byte{0U};
   d0_ = std::byte{0U};
   d1_ = unknown;
   sysex7_.reset();

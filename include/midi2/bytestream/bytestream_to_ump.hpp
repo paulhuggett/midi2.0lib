@@ -63,7 +63,7 @@ public:
   void push(input_type b) noexcept;
 
   /// \brief Restore the translator to its original state.
-  /// Any in-flight messages are lost.
+  /// Any in-flight messages are lost. The group number, set by the constructor or by set_group(), is unchanged.
   void reset() noexcept;
 
 private:
