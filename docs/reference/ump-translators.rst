@@ -29,11 +29,9 @@ moved, or assigned. See :ref:`reference/library:copying translators`.
    Replaces MIDI 1.0 Channel Voice messages with their MIDI 2.0 Channel Voice
    equivalents.
 
-``explicit constexpr ump_to_midi2(std::uint8_t group) noexcept``
-   *Requires:* ``group`` is at most 15.
-
-   Constructs a translator. ``group`` is not used: each output message has the group of
-   the input message that produced it.
+``constexpr ump_to_midi2() noexcept``
+   Constructs a translator. Each output message has the group of the input message that
+   produced it.
 
 ``void flush(std::uint8_t group, std::uint8_t channel)``
    *Requires:* ``group`` and ``channel`` are at most 15.

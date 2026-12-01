@@ -44,11 +44,7 @@ public:
   using output_type = std::uint32_t;
 
   /// \brief Constructs a translator.
-  /// \param group  The UMP group (0-15). The output messages take the group of the corresponding input message.
-  explicit constexpr ump_to_midi2(std::uint8_t const group) noexcept {
-    assert(group <= 0b1111);
-    context_.group = group;
-  }
+  constexpr ump_to_midi2() noexcept = default;
   /// \brief Constructs a translator with the same state as \p other.
   /// \param other  The translator to be copied.
   constexpr ump_to_midi2(ump_to_midi2 const& other) : context_{other.context_}, p_{other.p_} { this->attach_context(); }
@@ -118,7 +114,6 @@ private:
 
     /// \brief Resets the translator state: clears the bank and parameter number tracking and the output FIFO.
     constexpr void reset() noexcept {
-      group = 0;
       for (auto& bank_row : bank) {
         for (auto& b : bank_row) {
           b.reset();
@@ -232,9 +227,6 @@ private:
     array2d<bank, 16, 16> bank{};
     /// \brief The RPN/NRPN state for each group and channel.
     array2d<parameter_number, 16, 16> parameter_number{};
-    /// \brief The group passed to the constructor.
-    /// \note This value is not used during translation.
-    std::uint8_t group = 0;
   };
 
   /// \brief The ump_dispatcher configuration which performs the translation.

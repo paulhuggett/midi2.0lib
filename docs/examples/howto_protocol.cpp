@@ -31,7 +31,7 @@ int main() {
   namespace m2 = midi2::ump::m2cvm;
 
   std::cout << "MIDI 1.0 to MIDI 2.0\n";
-  midi2::ump::ump_to_midi2 to_midi2{0};
+  midi2::ump::ump_to_midi2 to_midi2;
   auto cc = m1::control_change{}.group(0).channel(0);
 
   std::cout << "  bank select and program change:";
