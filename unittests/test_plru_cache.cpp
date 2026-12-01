@@ -340,8 +340,8 @@ TEST(PlruCache, EraseThreeReusesAllFreedEntries) {
 }
 
 TEST(PlruCache, HitsDuringFillDontCauseEviction) {
-  // All of the keys are in set 0. After three misses and two hits, the PLRU tree points at an occupied member while
-  // member 3 is still empty. The fourth key must go into the empty member rather than evict one of the others.
+  // All of the keys are in set 0. After three misses and two hits, member 3 is still empty. The fourth key must go
+  // into the empty member rather than evict one of the others.
   plru_cache<unsigned, unsigned, 2, 4> cache;
   auto const miss = [](unsigned const key, std::size_t) { return key; };
   cache.access(0U, miss);
@@ -351,6 +351,45 @@ TEST(PlruCache, HitsDuringFillDontCauseEviction) {
   cache.access(2U, miss);
   cache.access(6U, miss);
   EXPECT_THAT(cache, UnorderedElementsAre(std::pair{0U, 0U}, std::pair{2U, 2U}, std::pair{4U, 4U}, std::pair{6U, 6U}));
+}
+
+// NOLINTNEXTLINE
+TEST(PlruCache, EvictsFirstMemberNotRecentlyUsed) {
+  // All of the keys are in set 0. Filling the set marks members 0 to 3 as recently used in turn. Marking member 3
+  // would mark every member, so only member 3 stays marked. A hit on key 2 (member 0) then marks member 0 too.
+  plru_cache<unsigned, unsigned, 2, 4> cache;
+  auto const miss = [](unsigned const key, std::size_t) { return key; };
+  cache.access(2U, miss);
+  cache.access(4U, miss);
+  cache.access(6U, miss);
+  cache.access(8U, miss);
+  cache.access(2U, miss);
+  // Member 1 (key 4) is the first which has not been used recently.
+  cache.access(10U, miss);
+  EXPECT_THAT(cache,
+              UnorderedElementsAre(std::pair{2U, 2U}, std::pair{10U, 10U}, std::pair{6U, 6U}, std::pair{8U, 8U}));
+  // Then member 2 (key 6). Marking it marks every member, so only member 2 stays marked.
+  cache.access(12U, miss);
+  EXPECT_THAT(cache,
+              UnorderedElementsAre(std::pair{2U, 2U}, std::pair{10U, 10U}, std::pair{12U, 12U}, std::pair{8U, 8U}));
+  // So member 0 (key 2) is evicted next.
+  cache.access(14U, miss);
+  EXPECT_THAT(cache,
+              UnorderedElementsAre(std::pair{14U, 14U}, std::pair{10U, 10U}, std::pair{12U, 12U}, std::pair{8U, 8U}));
+}
+// NOLINTNEXTLINE
+TEST(PlruCache, OneWay) {
+  // With one member per set, each new key in a set evicts the previous one.
+  plru_cache<unsigned, unsigned, 2, 1> cache;
+  auto const miss = [](unsigned const key, std::size_t) { return key; };
+  cache.access(2U, miss);
+  cache.access(3U, miss);
+  cache.access(2U, miss);
+  EXPECT_THAT(cache, UnorderedElementsAre(std::pair{2U, 2U}, std::pair{3U, 3U}));
+  cache.access(4U, miss);
+  EXPECT_THAT(cache, UnorderedElementsAre(std::pair{4U, 4U}, std::pair{3U, 3U}));
+  cache.access(6U, miss);
+  EXPECT_THAT(cache, UnorderedElementsAre(std::pair{6U, 6U}, std::pair{3U, 3U}));
 }
 
 template <unsigned Sets, unsigned Ways> void NeverCrashes(std::vector<std::uint16_t> const& keys) {
