@@ -57,11 +57,11 @@ jobs:
 
       - name: Configure
         run: |
-          cmake -S .                                           \
+          cmake -S .                                             \
                 -B "${BUILD_DIR}"                                \
-                -G Ninja                                       \
-                -D CMAKE_BUILD_TYPE=Release                    \
-                -D CMAKE_EXPORT_COMPILE_COMMANDS=Yes           \
+                -G Ninja                                         \
+                -D CMAKE_BUILD_TYPE=Release                      \
+                -D CMAKE_EXPORT_COMPILE_COMMANDS=Yes             \
                 -D "CMAKE_C_COMPILER=clang-${CLANG_VERSION}"     \
                 -D "CMAKE_CXX_COMPILER=clang++-${CLANG_VERSION}" \
                 -D MIDI2_DEMO=yes
@@ -69,13 +69,15 @@ jobs:
       # The coremidi_device demo uses CoreMIDI and is built only on macOS.
       - name: Run clang-tidy
         run: |
-          find . -name \*.cpp \
-	         -not \( -path "./${BUILD_DIR}/*" \
-			 -or -path "./benchmark/*"             \
-			 -or -path "./demo/coremidi_device/*"  \
-		      \) -print0 | \
-          xargs -0 \
-	        -I % "clang-tidy-${CLANG_VERSION}" "-p=${BUILD_DIR}/compile_commands.json" -header-filter=.* % | \
+          find . -name \*.cpp                                  \
+                 -not \(     -path "./${BUILD_DIR}/*"          \
+                         -or -path "./benchmark/*"             \
+                         -or -path "./demo/coremidi_device/*"  \
+                      \) -print0 | \
+          xargs -0                                      \
+                -I % "clang-tidy-${CLANG_VERSION}"      \
+                "-p=${BUILD_DIR}/compile_commands.json" \
+                -header-filter=.* % |                   \
           tee -a "${CLANG_TIDY_OUT}"
 
       # Convert the clang-tidy output to a format that the Codacy API accepts
