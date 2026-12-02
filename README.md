@@ -4,7 +4,7 @@ A MIDI 2.0 Library
 
 This is a general purpose Library which provides the building blocks, processing and translations needed for most MIDI 2.0 devices and applications. This library aims to work on everything from embedded devices through to large scale applications with minimal code and data footprint.
 
-This code is based on Andrew Mee’s library at <https://github.com/midi2-dev/AM_MIDI2.0Lib>. It has been heavily modified with a number of goals:
+This code started life as something based on Andrew Mee’s library at <https://github.com/midi2-dev/AM_MIDI2.0Lib>. It has been _very_ heavily modified and extended with a number of goals:
 
 - Using C++23 features
 - The library does not throw exceptions or allocate dynamic memory
