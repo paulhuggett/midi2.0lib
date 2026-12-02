@@ -10686,10 +10686,14 @@ public:
   class word1 : public ump::details::word_base {
   public:
     using word_base::word_base;
-    /// Checks that the fields of this word hold valid values for this message.
+    /// Checks that the fields of this word hold valid values for this message: if the number of chunks in the mixed
+    /// data set is known, the number of this chunk must not exceed it, because the set ends when the two are equal
+    /// (M2-104 section 7.9). A chunk number of 0 is always valid (section 7.9.1).
     /// \returns True if the word is valid, false otherwise.
-    // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
-    [[nodiscard]] constexpr bool check() const noexcept { return true; }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      auto const chunks = this->get<chunks_in_mds>();
+      return chunks == 0U || this->get<chunk_num>() <= chunks;
+    }
 
     /// Defines the bit position of the number of chunks in the mixed data set field. 0 means that the number of chunks
     /// is unknown.

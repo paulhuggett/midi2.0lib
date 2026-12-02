@@ -695,6 +695,11 @@ TEST_F(UMPDispatcherData128, MixedDataSetChunkZero) {
   EXPECT_CALL(config_.data128, mds_header(config_.context, header)).Times(1);
   this->apply(header);
 }
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherData128, MixedDataSetChunkAfterLastIsUnknown) {
+  // The set ends when the number of this chunk equals the number of chunks (M2-104 section 7.9).
+  this->expect_unknown(midi2::ump::data128::mds_header{}.bytes_in_chunk(16).chunks_in_mds(3).chunk_num(4));
+}
 
 // NOLINTNEXTLINE
 TEST_F(UMPDispatcher, PartialMessageThenClear) {
