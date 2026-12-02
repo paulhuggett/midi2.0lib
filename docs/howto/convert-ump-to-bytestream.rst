@@ -21,8 +21,8 @@ How it works
 
 * The constructor takes a bitmap in which bit *n* selects group *n*. Messages in the
   other groups are discarded, like the third Note On here. ``set_group_filter()``
-  changes the selection later, and ``get_group_filter()`` returns it; ``reset()``
-  doesn't change it. By default, every group is
+  resets the translator and changes the selection, and ``get_group_filter()`` returns
+  it; ``reset()`` doesn't change it. By default, every group is
   selected, and the messages of all of the groups are merged into one bytestream.
 * Running status is used for Channel Voice messages, so the second Note On has no status
   byte. A System Common message cancels running status. A System Real Time message
@@ -38,4 +38,5 @@ How it works
   discarded. To send MIDI 2.0 Protocol messages to a MIDI 1.0 port, first pass them to
   a :cpp:class:`midi2::ump::to_midi1`, as the :doc:`tutorial <../tutorial>` does.
 * :cpp:func:`reset() <midi2::bytestream::to_bytestream::reset>` discards any waiting
-  output, forgets the running status, and selects every group again.
+  output and any System Exclusive message in progress, and forgets the running status.
+  It doesn't change the group filter.

@@ -124,8 +124,9 @@ Some points to notice:
   and ``flex``. Each one has an ``on_...()`` function for each message, which installs
   a handler and returns the member, so that the calls can be chained.
 * A message without a handler is ignored, like the UMP Stream message here.
-* A message whose message type or status is reserved is passed to the
-  ``utility.unknown()`` handler as a span of its words.
+* A message whose message type or status is reserved, or whose fields hold values that
+  M2-104 doesn't permit, is passed to the ``utility.unknown()`` handler as a span of its
+  words.
 * The handler receives the message as an object of its message type, so it reads the
   fields with the same getters that you used to build it.
 
@@ -266,7 +267,9 @@ Here is how it works.
 
 ``create_message(std::back_inserter(message), midi2::ci::trivial_sentinel{}, header, reply)``
    Writes the header and the body to an output range, given as an iterator and a
-   sentinel, and returns an iterator past the last byte written. The ``version`` field of
+   sentinel. It returns a :cpp:struct:`midi2::ci::create_message_result`: an iterator
+   past the last byte written, and a flag that is ``false`` if the message didn't fit.
+   The ``version`` field of
    the header selects the layout of the body: version 1 messages have fewer fields. A
    ``std::back_insert_iterator`` can't run out of space, so ``trivial_sentinel`` stands
    for the end of the range.

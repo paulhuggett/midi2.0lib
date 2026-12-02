@@ -57,7 +57,8 @@ MIDI 1.0 to MIDI 2.0
   :doc:`scale-values`). Every output message has the group of the input message that
   produced it.
 * Messages that aren't MIDI 1.0 Channel Voice messages pass through unchanged, except
-  NOOP and messages with a reserved message type, which are discarded.
+  NOOP, messages with a reserved message type or status, and messages whose words fail
+  ``check()``, which are discarded.
 
 MIDI 2.0 to MIDI 1.0
 --------------------
@@ -76,8 +77,8 @@ MIDI 2.0 to MIDI 1.0
   Control Change 98 to 101, Reset All Controllers, or System Reset.
 * The MIDI 2.0 messages with no MIDI 1.0 equivalent (the per-note controllers, the
   relative controllers, Per-Note Management, and Per-Note Pitch Bend) are discarded.
-* Other messages pass through unchanged, except NOOP and messages with a reserved
-  message type, which are discarded. A MIDI 1.0 Protocol UMP endpoint can use Utility,
+* Other messages pass through unchanged, except NOOP, messages with a reserved message
+  type or status, and messages whose words fail ``check()``, which are discarded. A MIDI 1.0 Protocol UMP endpoint can use Utility,
   SysEx8, Mixed Data Set, Flex Data, and UMP Stream messages too, so they aren't lost.
 
 Both translators have the same interface as the other translators: see

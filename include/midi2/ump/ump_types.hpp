@@ -851,7 +851,7 @@ public:
     /// The status value which identifies this message.
     static constexpr auto message = ump::mt::utility::delta_clock_tick;
     /// Default constructs the word with the mt and status fields set to the values which identify
-    /// this message. All other fields are zero.
+    /// this message and ticks_pqn set to 1, because 0 is not permitted. All other fields are zero.
     constexpr word0() noexcept {
       this->init<mt, status>(message);
       this->set<ticks_pqn>(1U);

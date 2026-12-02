@@ -102,8 +102,15 @@ before ``FetchContent_MakeAvailable()`` or ``add_subdirectory()``.
      - ``No``
      - Builds midi2's own targets with code coverage instrumentation. GCC and Clang
        only.
+   * - ``MIDI2_TEXT_COMMON_STRING``
+     - ``No``
+     - Defines ``MIDI2_TEXT_COMMON_STRING=1`` for every target that links to ``midi2``,
+       which adds a ``str()`` member function to
+       ``midi2::ump::flex_data::text_common``. See
+       :ref:`reference/library:preprocessor macros`.
 
-None of these options changes how your own code is compiled.
+Apart from ``MIDI2_TEXT_COMMON_STRING``, none of these options changes how your own
+code is compiled.
 
 Without CMake
 -------------

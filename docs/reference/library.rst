@@ -159,7 +159,7 @@ The library's translators are:
    * - :cpp:class:`midi2::bytestream::to_bytestream`
      - ``std::uint32_t``
      - ``std::byte``
-     - 8 bytes
+     - 16 bytes
    * - :cpp:class:`midi2::bytestream::usbm1_to_bytestream`
      - ``std::uint32_t``
      - ``std::byte``
@@ -246,3 +246,5 @@ Preprocessor macros
    If defined with a non-zero value before ``midi2/ump/ump_types.hpp`` is included,
    ``midi2::ump::flex_data::text_common`` has a ``str()`` member function that returns its
    text as a ``std::u8string``. ``str()`` allocates memory, so it is off by default.
+   The CMake option of the same name defines it for every target that links to
+   ``midi2``.
