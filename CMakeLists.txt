@@ -9,8 +9,8 @@
 #===------------------------------------------------------------------------------------===//
 
 cmake_minimum_required(VERSION 3.12)
+project(midi2 VERSION 1.0 LANGUAGES CXX)
 
-project(midi2)
 if ((CMAKE_MAJOR_VERSION GREATER_EQUAL 3 AND CMAKE_MINOR_VERSION GREATER_EQUAL 25) OR CMAKE_MAJOR_VERSION GREATER_EQUAL 4)
   cmake_policy(SET CMP0140 NEW)
 endif()

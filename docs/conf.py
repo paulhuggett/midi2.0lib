@@ -23,7 +23,7 @@ import subprocess
 project = 'midi2'
 copyright = '2025-2026, Paul Bowen-Huggett'  # pylint: disable=redefined-builtin
 author = 'Paul Bowen-Huggett'
-version = '0.1'
+version = '1.0'
 release = version
 
 # -- General configuration ---------------------------------------------------
