@@ -131,8 +131,15 @@ as a nested ``adt::bit_range<Index, Bits>`` type, for example ``word0::channel``
   * for the Function Block messages: ``block_num`` must be 0 to 31
     (``stream::max_function_block``), or, in ``function_block_discovery``, 0xFF
     (``stream::all_function_blocks``);
-  * for ``function_block_info_notification``: ``first_group`` must be 0 to 15 and
-    ``num_spanned`` must be 1 to 16.
+  * for ``function_block_info_notification``: ``num_spanned`` must be at least 1, and
+    ``first_group + num_spanned`` must be at most 16, so that the block doesn't extend
+    beyond group 15.
+
+A message whose rules involve fields in more than one word also has a static member
+function, ``check_words()``, which takes the message's words and returns ``true`` if they
+obey those rules. ``ump::check()`` calls it once every word's ``check()`` has passed. Only
+``function_block_info_notification`` has one: if its ``midi1`` field is 1 or 2 (a MIDI
+1.0 port), ``num_spanned`` must be 1.
 
 Construction and comparison
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -261,14 +268,15 @@ Functions
 ``check(T const& message)``
    *Requires:* ``T`` satisfies ``ump_message``.
 
-   Returns ``true`` if ``check()`` returns ``true`` for every word of ``message``.
+   Returns ``true`` if ``check()`` returns ``true`` for every word of ``message`` and,
+   if ``T`` has a ``check_words()`` member function, it returns ``true`` too.
 
 ``check<T>(std::span<std::uint32_t const, std::tuple_size_v<T>> words)``
    *Requires:* ``T`` satisfies ``ump_message``.
 
-   Returns ``true`` if ``check()`` returns ``true`` for every word of ``words``, each
-   treated as the corresponding word of a ``T``. Use it to check words before you
-   construct a message from them.
+   Makes the same checks as ``check(T const& message)`` on ``words``, each treated as
+   the corresponding word of a ``T``. Use it to check words before you construct a
+   message from them.
 
 ``mcm_scale``
 -------------

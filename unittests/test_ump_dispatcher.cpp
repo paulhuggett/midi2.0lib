@@ -881,6 +881,23 @@ TEST_F(UMPDispatcherStream, FunctionBlockInfoNotificationBadFieldsAreUnknown) {
   this->expect_unknown(function_block_info_notification{}.num_spanned(17));
 }
 // NOLINTNEXTLINE
+TEST_F(UMPDispatcherStream, FunctionBlockInfoNotificationBeyondLastGroupIsUnknown) {
+  // M2-104 section 6.1.1: a function block can't extend beyond group 0xF.
+  this->expect_unknown(midi2::ump::stream::function_block_info_notification{}.first_group(0xF).num_spanned(2));
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherStream, FunctionBlockInfoNotificationMidi1) {
+  constexpr auto message =
+      midi2::ump::stream::function_block_info_notification{}.midi1(2).first_group(0x3).num_spanned(1);
+  EXPECT_CALL(config_.stream, function_block_info_notification(config_.context, message)).Times(1);
+  this->apply(message);
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherStream, FunctionBlockInfoNotificationMidi1SpanningGroupsIsUnknown) {
+  // M2-104 section 7.1.8: a function block which represents a MIDI 1.0 port spans exactly one group.
+  this->expect_unknown(midi2::ump::stream::function_block_info_notification{}.midi1(1).num_spanned(2));
+}
+// NOLINTNEXTLINE
 TEST_F(UMPDispatcherStream, FunctionBlockNameNotification) {
   constexpr auto message = midi2::ump::stream::function_block_name_notification{}
                                .format(0x00)
