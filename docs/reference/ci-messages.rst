@@ -218,3 +218,17 @@ Writing messages
 ``struct trivial_sentinel``
    A sentinel that is never equal to an iterator. Use it as ``last`` with an output
    iterator that can't run out of space, such as a ``std::back_insert_iterator``.
+
+Sending messages as UMP
+-----------------------
+
+``midi2::ump::sysex7_writer`` is an output iterator that sends the bytes written by
+``create_message()`` as UMP System Exclusive messages without first collecting the whole
+message. See :ref:`reference/ump-messages:sending system exclusive messages`.
+
+.. code-block:: cpp
+
+   midi2::ump::sysex7_writer writer{group, [](auto const& message) { send(message); }};
+   if (midi2::ci::create_message(writer.out(), midi2::ci::trivial_sentinel{}, header, body).success) {
+     writer.flush();
+   }

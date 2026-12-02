@@ -4,8 +4,9 @@ Carry MIDI-CI over UMP
 MIDI-CI messages are Universal System Exclusive messages, so over UMP they travel as
 SysEx7 packets on the group of the function block that implements MIDI-CI. To receive
 them, give the data bytes of each packet to a :cpp:class:`midi2::ci::ci_dispatcher`. To
-send one, write it with :cpp:func:`midi2::ci::create_message` and split the bytes into
-packets. This program is a MIDI-CI responder that answers Inquiry: Endpoint:
+send one, write it with :cpp:func:`midi2::ci::create_message` to a
+:cpp:class:`midi2::ump::sysex7_writer`, which splits the bytes into packets. This program
+is a MIDI-CI responder that answers Inquiry: Endpoint:
 
 .. literalinclude:: ../examples/howto_ci_over_ump.cpp
    :language: cpp
@@ -36,20 +37,27 @@ Receiving
   to the broadcast MUID. This one accepts only messages for this device on its MIDI-CI
   group.
 * The dispatcher's buffer must hold the largest message body that the device accepts.
-  Here, it is the same as the largest message the device sends, ``max_sysex_size``. A
-  message that doesn't fit is reported to the ``buffer_overflow()`` handler and
-  discarded. :doc:`exchange-property-data` shows how to receive Property Exchange
-  messages that are larger than the buffer.
+  Here, it is ``max_sysex_size`` (128 bytes). A message that doesn't fit is reported to
+  the ``buffer_overflow()`` handler and discarded. :doc:`exchange-property-data` shows
+  how to receive Property Exchange messages that are larger than the buffer.
 
 Sending
 -------
 
 * ``create_message()`` writes to a range given as an iterator and a sentinel. It returns
   a :cpp:struct:`midi2::ci::create_message_result`: ``out`` is an iterator past the last
-  byte written, and ``success`` is ``false`` if the message doesn't fit.
-* ``send_sysex7()`` splits the bytes into packets, as described in
-  :doc:`send-and-receive-sysex7`. The projection passed to ``data()`` converts each
-  ``std::byte`` to the integer type of a packet's data bytes.
+  byte written, and ``success`` is ``false`` if the message wasn't written.
+* ``send_ci()`` passes it the output iterator of a ``sysex7_writer``, which splits the
+  bytes into packets on the MIDI-CI group as they arrive, so the message doesn't need a
+  buffer of its own. The writer calls its function with each packet, and
+  ``midi2::ump::apply()`` passes the packet's words to ``send``. See
+  :doc:`send-and-receive-sysex7`.
+* The sentinel is :cpp:struct:`midi2::ci::trivial_sentinel`, which never ends the range.
+  A packet is sent as soon as it is complete, so if ``create_message()`` stopped part way
+  through a message, the packets already sent couldn't be taken back. With
+  ``trivial_sentinel``, ``create_message()`` fails only for a message that isn't defined
+  for the header's MIDI-CI version, and then writes nothing.
+* Call ``flush()`` once the message has been written, to send the last packet.
 * The reply's header has this device's MUID as its Source MUID (``remote_muid``) and the
   inquirer's MUID as its Destination MUID (``local_muid``).
 * :cpp:struct:`midi2::ci::endpoint_reply` refers to its information through a

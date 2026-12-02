@@ -1,4 +1,4 @@
-#===-- CMakeLists ------------------------------------------------------------*- C++ -*-===//
+#===-- CMakeLists ----------------------------------------------------*- mode: cmake -*-===//
 #
 # midi2 library under the MIT license.
 # See https://github.com/paulhuggett/AM_MIDI2.0Lib/blob/main/LICENSE for license information.
@@ -71,6 +71,7 @@ set(ump_headers
   "${INCLUDE_DIR}/midi2/ump/ump_as_array.hpp"
   "${INCLUDE_DIR}/midi2/ump/ump_dispatcher.hpp"
   "${INCLUDE_DIR}/midi2/ump/ump_dispatcher_backend.hpp"
+  "${INCLUDE_DIR}/midi2/ump/ump_sysex_writer.hpp"
   "${INCLUDE_DIR}/midi2/ump/ump_to_midi1.hpp"
   "${INCLUDE_DIR}/midi2/ump/ump_to_midi2.hpp"
   "${INCLUDE_DIR}/midi2/ump/ump_types.hpp"

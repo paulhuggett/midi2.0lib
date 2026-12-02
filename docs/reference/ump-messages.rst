@@ -283,6 +283,104 @@ Functions
    the corresponding word of a ``T``. Use it to check words before you construct a
    message from them.
 
+Sending System Exclusive messages
+---------------------------------
+
+.. code-block:: cpp
+
+   #include "midi2/ump/ump_sysex_writer.hpp"
+
+   namespace midi2::ump {
+     template <typename T> concept sysex_traits = /* see below */;
+     template <typename Function, typename Traits> concept sysex_function = /* see below */;
+     struct sysex7_traits;
+     struct sysex8_traits;
+     template <sysex_traits Traits, sysex_function<Traits> Function> class sysex_writer;
+     template <sysex_function<sysex7_traits> Function> class sysex7_writer;
+     template <sysex_function<sysex8_traits> Function> class sysex8_writer;
+   }
+
+``sysex_writer`` is an output iterator that splits a sequence of bytes into UMP System
+Exclusive messages, holding no more than the data bytes of one UMP. The traits type
+chooses the messages:
+
+``struct sysex7_traits``
+   System Exclusive (7-Bit): ``data64::sysex7_in_1``, ``sysex7_start``,
+   ``sysex7_continue``, and ``sysex7_end``, with six data bytes in each UMP. Every byte
+   must have its top bit clear. It has one member, ``std::uint8_t group`` (0-15).
+
+``struct sysex8_traits``
+   System Exclusive 8 (8-Bit): ``data128::sysex8_in_1``, ``sysex8_start``,
+   ``sysex8_continue``, and ``sysex8_end``, with thirteen data bytes (plus the Stream ID)
+   in each UMP. It has two members, ``std::uint8_t group`` (0-15) and
+   ``std::uint8_t stream_id``.
+
+   The bytes are sent unchanged, so they must begin with the 16-bit Manufacturer ID of
+   M2-104 section 7.10. A Universal System Exclusive ID becomes ``0x00`` followed by
+   ``0x7E`` or ``0x7F``: to send the output of ``ci::create_message()``, write a ``0x00``
+   byte first.
+
+``template <typename T> concept sysex_traits``
+   Satisfied by a type with the member types ``in_1_type``, ``start_type``,
+   ``continue_type``, and ``end_type``; static data members ``capacity`` (the data bytes
+   in one UMP) and ``data_bits`` (7 or 8); and a const member function ``prepare()`` that
+   sets the fields of each message other than its data, such as the group. A type may
+   also have a const member function ``abort(end_type&)`` that turns an End message into
+   one that aborts the message.
+
+``template <typename Function, typename Traits> concept sysex_function``
+   Satisfied if ``Function`` can be called with each of the four message types of
+   ``Traits``. A generic lambda satisfies it.
+
+``sysex_writer(Traits traits, Function function)``
+   Constructs a writer whose messages are described by ``traits`` and sent by calling
+   ``function``. A writer can't be copied or moved, and must outlive its iterators.
+
+``iterator out()``
+   Returns an output iterator for ``std::byte``. Writing a byte adds it to the buffer; if
+   the buffer is already full, its contents are sent first as a Start message (or as a
+   Continue message if a Start has already been sent). A full buffer isn't sent sooner
+   because, until another byte arrives or ``flush()`` is called, the writer can't tell
+   whether those bytes end the message. Incrementing the iterator does nothing, so
+   copies of it may be advanced freely, as ``ci::create_message()`` does to check for
+   room. With ``create_message()``, use ``ci::trivial_sentinel`` as the sentinel: if it
+   stopped part way through a message, the parts that it had written would already have
+   been sent.
+
+``void flush()``
+   Sends the buffered bytes as an End message, or as a Complete (``in_1``) message if the
+   message fits in one UMP. Call it once the message is complete. Nothing is sent if no
+   bytes were written. The writer is then ready for the next message.
+
+``void reset()``
+   Discards the buffered bytes without sending them.
+
+``void abort()``
+   Available only if the traits type has ``abort()`` (``sysex8_traits``). If a Start
+   message has been sent, sends an End message whose number of bytes is ``0xF``, which
+   aborts the message (M2-104 section 7.8.1). The buffered bytes are discarded.
+
+``sysex7_writer`` and ``sysex8_writer`` are writers that use ``sysex7_traits`` and
+``sysex8_traits``, constructed from the group (and Stream ID) rather than a traits
+object. The type of the function is deduced:
+
+.. code-block:: cpp
+
+   midi2::ump::sysex7_writer writer7{group, [](auto const& message) { send(message); }};
+   midi2::ump::sysex8_writer writer8{group, [](auto const& message) { send(message); }};
+   midi2::ump::sysex8_writer writer8s{group, stream_id, [](auto const& message) { send(message); }};
+
+``sysex7_writer(std::uint8_t group, Function function)``
+   Equivalent to ``sysex_writer<sysex7_traits, Function>{sysex7_traits{.group = group},
+   function}``.
+
+``sysex8_writer(std::uint8_t group, Function function)``
+   Equivalent to ``sysex8_writer{group, 0, function}``.
+
+``sysex8_writer(std::uint8_t group, std::uint8_t stream_id, Function function)``
+   Equivalent to ``sysex_writer<sysex8_traits, Function>{sysex8_traits{.group = group,
+   .stream_id = stream_id}, function}``.
+
 ``mcm_scale``
 -------------
 

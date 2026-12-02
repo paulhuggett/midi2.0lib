@@ -29,6 +29,13 @@ that it needs.
        backends. See :doc:`ump-dispatcher`.
    * - ``midi2/ump/ump_dispatcher_backend.hpp``
      - The UMP backend concepts and classes alone.
+   * - ``midi2/ump/ump_sysex_writer.hpp``
+     - :cpp:class:`midi2::ump::sysex_writer`, an output iterator which sends a sequence of
+       bytes as UMP System Exclusive messages; its traits types
+       :cpp:struct:`midi2::ump::sysex7_traits` and :cpp:struct:`midi2::ump::sysex8_traits`;
+       and the shorthands :cpp:class:`midi2::ump::sysex7_writer` and
+       :cpp:class:`midi2::ump::sysex8_writer`.
+       See :doc:`ump-messages`.
    * - ``midi2/ump/ump_to_midi2.hpp``
      - :cpp:class:`midi2::ump::ump_to_midi2`. See :doc:`ump-translators`.
    * - ``midi2/ump/ump_to_midi1.hpp``

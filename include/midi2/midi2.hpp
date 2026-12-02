@@ -15,6 +15,7 @@
 #include "midi2/ci/ci7text.hpp"
 #include "midi2/ci/ci_create_message.hpp"
 #include "midi2/ump/ump_dispatcher.hpp"
+#include "midi2/ump/ump_sysex_writer.hpp"
 #include "midi2/ump/ump_to_midi1.hpp"
 #include "midi2/ump/ump_to_midi2.hpp"
 #include "midi2/ump/ump_types.hpp"
