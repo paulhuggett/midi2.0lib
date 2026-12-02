@@ -102,7 +102,6 @@ as a nested ``adt::bit_range<Index, Bits>`` type, for example ``word0::channel``
     ``set_metronome`` is 1 (group), because they can't be sent to a channel;
   * the ``number_of_bytes`` field of the SysEx8 messages is 1, the stream ID alone;
   * the ``ticks_pqn`` field of ``delta_clockstamp_tpqn`` is 1;
-  * the ``chunk_num`` field of ``mds_header`` is 1;
   * the ``num_spanned`` field of ``function_block_info_notification`` is 1.
 
 * an ``explicit`` constructor that takes the word's value as a ``std::uint32_t``.
@@ -124,7 +123,6 @@ as a nested ``adt::bit_range<Index, Bits>`` type, for example ``word0::channel``
   * for the SysEx8 messages: ``number_of_bytes`` must be 1 to 14, or 15 in
     ``sysex8_end``, which aborts the message;
   * for ``delta_clockstamp_tpqn``: ``ticks_pqn`` must not be 0;
-  * for ``mds_header``: ``chunk_num`` must not be 0;
   * for the UMP Stream messages that are always complete in one UMP (all except
     ``endpoint_name_notification``, ``product_instance_id_notification``, and
     ``function_block_name_notification``): ``format`` must be 0;

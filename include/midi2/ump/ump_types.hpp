@@ -10686,18 +10686,16 @@ public:
   class word1 : public ump::details::word_base {
   public:
     using word_base::word_base;
-    /// Default constructs the word with the number of this chunk set to 1, the number of the first chunk. All other
-    /// fields are zero.
-    constexpr word1() noexcept { this->set<chunk_num>(1U); }
-    /// Checks that the fields of this word hold valid values for this message: chunks are numbered from 1
-    /// (M2-104 section 7.9).
+    /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->get<chunk_num>() != 0U; }
+    // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+    [[nodiscard]] constexpr bool check() const noexcept { return true; }
 
     /// Defines the bit position of the number of chunks in the mixed data set field. 0 means that the number of chunks
     /// is unknown.
     using chunks_in_mds = adt::bit_range<16, 16>;
-    /// Defines the bit position of the number of this chunk field. Chunks are numbered from 1.
+    /// Defines the bit position of the number of this chunk field. Chunks are numbered from 1. 0 marks the final chunk
+    /// of a mixed data set that ended early and whose data may not be valid (M2-104 section 7.9.1).
     using chunk_num = adt::bit_range<0, 16>;
   };
   /// \brief The third word of the Mixed Data Set Header message.
@@ -10730,7 +10728,7 @@ public:
   };
 
   /// Default constructs a Mixed Data Set Header message. The fields which identify the message are
-  /// initialized and the number of this chunk is 1; all other fields are zero.
+  /// initialized; all other fields are zero.
   constexpr mds_header() noexcept = default;
   /// Constructs a Mixed Data Set Header message from 4 raw 32-bit words.
   /// In a debug build, checks that the class invariants hold.

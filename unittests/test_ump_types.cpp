@@ -451,12 +451,13 @@ TEST(UMPTypesData128Sysex8, NumberOfBytes) {
   EXPECT_FALSE(midi2::ump::check(sysex8_in_1{}.number_of_bytes(15)));
   EXPECT_TRUE(midi2::ump::check(midi2::ump::data128::sysex8_end{}.number_of_bytes(15)));
 }
-// M2-104-UM section 7.9: chunks of a Mixed Data Set are numbered from 1.
+// M2-104-UM section 7.9.1: a final chunk numbered 0 ends a Mixed Data Set whose data may not be valid.
 TEST(UMPTypesData128MdsHeader, ChunkNumber) {
   using midi2::ump::data128::mds_header;
-  EXPECT_EQ(mds_header{}.chunk_num(), 1U);
+  EXPECT_EQ(mds_header{}.chunk_num(), 0U);
   EXPECT_TRUE(midi2::ump::check(mds_header{}));
-  EXPECT_FALSE(midi2::ump::check(mds_header{}.chunk_num(0)));
+  EXPECT_TRUE(midi2::ump::check(mds_header{}.chunks_in_mds(3).chunk_num(1)));
+  EXPECT_TRUE(midi2::ump::check(mds_header{}.chunks_in_mds(3).chunk_num(0)));
 }
 // M2-104-UM section 7.2.3.1: the number of ticks per quarter note is 1-65535; 0 is reserved.
 TEST(UMPTypesUtilityDeltaClockstampTpqn, TicksPerQuarterNote) {

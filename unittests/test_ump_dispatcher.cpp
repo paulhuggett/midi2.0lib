@@ -679,9 +679,11 @@ TEST_F(UMPDispatcherData128, MixedDatSet) {
   this->apply(payload);
 }
 // NOLINTNEXTLINE
-TEST_F(UMPDispatcherData128, MixedDataSetChunkZeroIsUnknown) {
-  // Chunks are numbered from 1 (M2-104 section 7.9).
-  this->expect_unknown(midi2::ump::data128::mds_header{}.chunks_in_mds(1).chunk_num(0));
+TEST_F(UMPDispatcherData128, MixedDataSetChunkZero) {
+  // A final chunk numbered 0 ends a Mixed Data Set whose data may not be valid (M2-104 section 7.9.1).
+  constexpr auto header = midi2::ump::data128::mds_header{}.bytes_in_chunk(16).chunks_in_mds(3).chunk_num(0);
+  EXPECT_CALL(config_.data128, mds_header(config_.context, header)).Times(1);
+  this->apply(header);
 }
 
 // NOLINTNEXTLINE
