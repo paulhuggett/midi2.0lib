@@ -460,6 +460,15 @@ TEST(UMPTypesData128MdsHeader, ChunkNumber) {
   EXPECT_TRUE(midi2::ump::check(mds_header{}.chunks_in_mds(3).chunk_num(1)));
   EXPECT_TRUE(midi2::ump::check(mds_header{}.chunks_in_mds(3).chunk_num(0)));
 }
+// M2-104-UM section 7.9: a Mixed Data Set ends when the number of this chunk equals the number of chunks, so the
+// chunk number can't be larger unless the number of chunks is 0 (unknown).
+TEST(UMPTypesData128MdsHeader, ChunkCount) {
+  using midi2::ump::data128::mds_header;
+  EXPECT_TRUE(midi2::ump::check(mds_header{}.chunks_in_mds(3).chunk_num(3)));
+  EXPECT_FALSE(midi2::ump::check(mds_header{}.chunks_in_mds(3).chunk_num(4)));
+  EXPECT_TRUE(midi2::ump::check(mds_header{}.chunks_in_mds(0).chunk_num(0xFFFF)));
+  EXPECT_TRUE(midi2::ump::check(mds_header{}.chunks_in_mds(0xFFFF).chunk_num(0xFFFF)));
+}
 // M2-104-UM section 7.2.3.1: the number of ticks per quarter note is 1-65535; 0 is reserved.
 TEST(UMPTypesUtilityDeltaClockstampTpqn, TicksPerQuarterNote) {
   using midi2::ump::utility::delta_clockstamp_tpqn;

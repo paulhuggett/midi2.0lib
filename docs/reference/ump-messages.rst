@@ -123,6 +123,8 @@ as a nested ``adt::bit_range<Index, Bits>`` type, for example ``word0::channel``
   * for the SysEx8 messages: ``number_of_bytes`` must be 1 to 14, or 15 in
     ``sysex8_end``, which aborts the message;
   * for ``delta_clockstamp_tpqn``: ``ticks_pqn`` must not be 0;
+  * for ``mds_header``: unless ``chunks_in_mds`` is 0 (unknown), ``chunk_num`` must not
+    be greater than ``chunks_in_mds``;
   * for the UMP Stream messages that are always complete in one UMP (all except
     ``endpoint_name_notification``, ``product_instance_id_notification``, and
     ``function_block_name_notification``): ``format`` must be 0;
