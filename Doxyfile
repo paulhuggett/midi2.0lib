@@ -24,7 +24,7 @@ PROJECT_NAME           = "midi2"
 
 # The PROJECT_NUMBER tag can be used to enter a project or revision number.
 
-PROJECT_NUMBER         =
+PROJECT_NUMBER         = 1.0
 
 # Using the PROJECT_BRIEF tag one can provide an optional one line description
 # for a project that appears at the top of each page and should give viewers a
