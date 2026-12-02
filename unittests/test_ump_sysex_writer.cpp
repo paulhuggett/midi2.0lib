@@ -41,6 +41,9 @@ using midi2::ump::sysex8_traits;
 
 enum class kind : std::uint8_t { in_1, start, cont, end, abort };
 
+// gtest uses the operator<< functions only to print the values in a failing assertion, so they are excluded from the
+// coverage.
+// LCOV_EXCL_START
 std::ostream& operator<<(std::ostream& os, kind const k) {
   switch (k) {
   case kind::in_1: return os << "in_1";
@@ -51,6 +54,7 @@ std::ostream& operator<<(std::ostream& os, kind const k) {
   }
   return os;
 }
+// LCOV_EXCL_STOP
 
 /// A record of a message that was sent by the writer.
 struct sent {
@@ -59,6 +63,7 @@ struct sent {
   std::uint8_t stream_id = 0;
   std::vector<std::uint8_t> data;
   bool operator==(sent const&) const = default;
+  // LCOV_EXCL_START
   friend std::ostream& operator<<(std::ostream& os, sent const& s) {
     os << '{' << s.k << " group=" << unsigned{s.group} << " stream_id=" << unsigned{s.stream_id} << " data=[";
     auto const* sep = "";
@@ -68,6 +73,7 @@ struct sent {
     }
     return os << "]}";
   }
+  // LCOV_EXCL_STOP
 };
 
 /// A function object for sysex_writer which records each message that it is passed.
