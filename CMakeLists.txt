@@ -122,7 +122,17 @@ configure_package_config_file(
   "${CMAKE_CURRENT_BINARY_DIR}/midi2-config.cmake"
   INSTALL_DESTINATION "${MIDI2_CONFIG_DESTINATION}"
 )
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/midi2-config.cmake" DESTINATION "${MIDI2_CONFIG_DESTINATION}")
+# The version file lets find_package() accept or reject the installed package when the caller asks for a version.
+write_basic_package_version_file(
+  "${CMAKE_CURRENT_BINARY_DIR}/midi2-config-version.cmake"
+  VERSION "${PROJECT_VERSION}"
+  COMPATIBILITY SameMajorVersion
+)
+install(FILES
+  "${CMAKE_CURRENT_BINARY_DIR}/midi2-config.cmake"
+  "${CMAKE_CURRENT_BINARY_DIR}/midi2-config-version.cmake"
+  DESTINATION "${MIDI2_CONFIG_DESTINATION}"
+)
 
 
 if(MIDI2_UNITTEST OR MIDI2_FUZZTEST OR MIDI2_DEMO OR MIDI2_DOC_EXAMPLES)
