@@ -182,6 +182,9 @@ structured binding::
 
    auto const& [w0, w1] = m;
 
+``get<I>()``, structured bindings, ``check()``, and ``apply()`` can all be used in
+constant expressions.
+
 ``message_size<message_type::m2cvm>::value`` is the number of words in each message of
 that message type.
 

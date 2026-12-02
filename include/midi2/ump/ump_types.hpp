@@ -600,7 +600,7 @@ namespace midi2::ump::utility {
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A const reference to word \p I of \p t.
-template <std::size_t I, typename T> auto const& get(T const& t) noexcept {
+template <std::size_t I, typename T> constexpr auto const& get(T const& t) noexcept {
   return std::get<I>(t.words_);
 }
 /// Returns a reference to word \p I of the UMP message \p t.
@@ -608,7 +608,7 @@ template <std::size_t I, typename T> auto const& get(T const& t) noexcept {
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A reference to word \p I of \p t.
-template <std::size_t I, typename T> auto& get(T& t) noexcept {
+template <std::size_t I, typename T> constexpr auto& get(T& t) noexcept {
   return std::get<I>(t.words_);
 }
 
@@ -669,8 +669,8 @@ public:
 private:
   friend struct ::std::tuple_size<noop>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -748,8 +748,8 @@ public:
 private:
   friend struct ::std::tuple_size<jr_clock>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -827,8 +827,8 @@ public:
 private:
   friend struct ::std::tuple_size<jr_timestamp>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -911,8 +911,8 @@ public:
 private:
   friend struct ::std::tuple_size<delta_clockstamp_tpqn>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -986,8 +986,8 @@ public:
 private:
   friend struct ::std::tuple_size<delta_clockstamp>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -1017,16 +1017,16 @@ namespace midi2::ump::system {
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A const reference to word \p I of \p t.
-template <std::size_t I, typename T> auto const& get(T const& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto const& get(T const& t) noexcept {
+  return std::get<I>(t.words_);
 }
 /// Returns a reference to word \p I of the UMP message \p t.
 /// \tparam I  The index of the word to be returned.
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A reference to word \p I of \p t.
-template <std::size_t I, typename T> auto& get(T& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto& get(T& t) noexcept {
+  return std::get<I>(t.words_);
 }
 
 class midi_time_code;
@@ -1119,8 +1119,8 @@ public:
 private:
   friend struct ::std::tuple_size<midi_time_code>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -1218,8 +1218,8 @@ public:
 private:
   friend struct ::std::tuple_size<song_position_pointer>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -1306,8 +1306,8 @@ public:
 private:
   friend struct ::std::tuple_size<song_select>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -1381,8 +1381,8 @@ public:
 private:
   friend struct ::std::tuple_size<tune_request>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -1457,8 +1457,8 @@ public:
 private:
   friend struct ::std::tuple_size<timing_clock>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -1532,8 +1532,8 @@ public:
 private:
   friend struct ::std::tuple_size<sequence_start>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -1607,8 +1607,8 @@ public:
 private:
   friend struct ::std::tuple_size<sequence_continue>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -1682,8 +1682,8 @@ public:
 private:
   friend struct ::std::tuple_size<sequence_stop>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -1757,8 +1757,8 @@ public:
 private:
   friend struct ::std::tuple_size<active_sensing>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -1832,8 +1832,8 @@ public:
 private:
   friend struct ::std::tuple_size<reset>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -1865,16 +1865,16 @@ namespace midi2::ump::m1cvm {
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A const reference to word \p I of \p t.
-template <std::size_t I, typename T> auto const& get(T const& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto const& get(T const& t) noexcept {
+  return std::get<I>(t.words_);
 }
 /// Returns a reference to word \p I of the UMP message \p t.
 /// \tparam I  The index of the word to be returned.
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A reference to word \p I of \p t.
-template <std::size_t I, typename T> auto& get(T& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto& get(T& t) noexcept {
+  return std::get<I>(t.words_);
 }
 
 class note_on;
@@ -1982,8 +1982,8 @@ public:
 private:
   friend struct ::std::tuple_size<note_on>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -2090,8 +2090,8 @@ public:
 private:
   friend struct ::std::tuple_size<note_off>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -2199,8 +2199,8 @@ public:
 private:
   friend struct ::std::tuple_size<poly_pressure>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -2313,8 +2313,8 @@ public:
 private:
   friend struct ::std::tuple_size<control_change>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -2411,8 +2411,8 @@ public:
 private:
   friend struct ::std::tuple_size<program_change>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -2518,8 +2518,8 @@ public:
 private:
   friend struct ::std::tuple_size<channel_pressure>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -2628,8 +2628,8 @@ public:
 private:
   friend struct ::std::tuple_size<pitch_bend>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0> words_;
 };
@@ -2660,16 +2660,16 @@ template <midi2::ump::mt::data64 Status> class sysex7;
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A const reference to word \p I of \p t.
-template <std::size_t I, typename T> auto const& get(T const& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto const& get(T const& t) noexcept {
+  return std::get<I>(t.words_);
 }
 /// Returns a reference to word \p I of the UMP message \p t.
 /// \tparam I  The index of the word to be returned.
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A reference to word \p I of \p t.
-template <std::size_t I, typename T> auto& get(T& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto& get(T& t) noexcept {
+  return std::get<I>(t.words_);
 }
 
 }  // end namespace midi2::ump::data64::details
@@ -2967,8 +2967,8 @@ public:
 private:
   friend struct ::std::tuple_size<sysex7>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_{};
 };
@@ -3058,16 +3058,16 @@ namespace midi2::ump::m2cvm {
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A const reference to word \p I of \p t.
-template <std::size_t I, typename T> auto const& get(T const& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto const& get(T const& t) noexcept {
+  return std::get<I>(t.words_);
 }
 /// Returns a reference to word \p I of the UMP message \p t.
 /// \tparam I  The index of the word to be returned.
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A reference to word \p I of \p t.
-template <std::size_t I, typename T> auto& get(T& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto& get(T& t) noexcept {
+  return std::get<I>(t.words_);
 }
 
 class note_off;
@@ -3212,8 +3212,8 @@ public:
 private:
   friend struct ::std::tuple_size<note_off>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -3350,8 +3350,8 @@ public:
 private:
   friend struct ::std::tuple_size<note_on>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -3466,8 +3466,8 @@ public:
 private:
   friend struct ::std::tuple_size<poly_pressure>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -3600,8 +3600,8 @@ public:
 private:
   friend struct ::std::tuple_size<rpn_per_note_controller>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -3735,8 +3735,8 @@ public:
 private:
   friend struct ::std::tuple_size<nrpn_per_note_controller>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -3866,8 +3866,8 @@ public:
 private:
   friend struct ::std::tuple_size<rpn_controller>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -3993,8 +3993,8 @@ public:
 private:
   friend struct ::std::tuple_size<nrpn_controller>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -4121,8 +4121,8 @@ public:
 private:
   friend struct ::std::tuple_size<rpn_relative_controller>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -4268,8 +4268,8 @@ public:
 private:
   friend struct ::std::tuple_size<nrpn_relative_controller>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -4428,8 +4428,8 @@ public:
 private:
   friend struct ::std::tuple_size<per_note_management>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -4549,8 +4549,8 @@ public:
 private:
   friend struct ::std::tuple_size<control_change>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -4706,8 +4706,8 @@ public:
 private:
   friend struct ::std::tuple_size<program_change>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -4811,8 +4811,8 @@ public:
 private:
   friend struct ::std::tuple_size<channel_pressure>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -4917,8 +4917,8 @@ public:
 private:
   friend struct ::std::tuple_size<pitch_bend>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -5034,8 +5034,8 @@ public:
 private:
   friend struct ::std::tuple_size<per_note_pitch_bend>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1> words_;
 };
@@ -5063,16 +5063,16 @@ namespace midi2::ump::stream {
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A const reference to word \p I of \p t.
-template <std::size_t I, typename T> auto const& get(T const& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto const& get(T const& t) noexcept {
+  return std::get<I>(t.words_);
 }
 /// Returns a reference to word \p I of the UMP message \p t.
 /// \tparam I  The index of the word to be returned.
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A reference to word \p I of \p t.
-template <std::size_t I, typename T> auto& get(T& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto& get(T& t) noexcept {
+  return std::get<I>(t.words_);
 }
 
 /// The largest Function Block number. A UMP Endpoint has at most 32 Function Blocks, numbered from 0 (M2-104 sections
@@ -5334,8 +5334,8 @@ public:
 private:
   friend struct ::std::tuple_size<endpoint_discovery>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -5555,8 +5555,8 @@ public:
 private:
   friend struct ::std::tuple_size<endpoint_info_notification>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -5952,8 +5952,8 @@ public:
 private:
   friend struct ::std::tuple_size<device_identity_notification>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -6369,8 +6369,8 @@ private:
 
   friend struct ::std::tuple_size<endpoint_name_notification>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -6791,8 +6791,8 @@ private:
 
   friend struct ::std::tuple_size<product_instance_id_notification>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -6973,8 +6973,8 @@ public:
 private:
   friend struct ::std::tuple_size<jr_configuration_request>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -7148,8 +7148,8 @@ public:
 private:
   friend struct ::std::tuple_size<jr_configuration_notification>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -7323,8 +7323,8 @@ public:
 private:
   friend struct ::std::tuple_size<function_block_discovery>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -7563,8 +7563,8 @@ public:
 private:
   friend struct ::std::tuple_size<function_block_info_notification>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -7980,8 +7980,8 @@ private:
 
   friend struct ::std::tuple_size<function_block_name_notification>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -8124,8 +8124,8 @@ public:
 private:
   friend struct ::std::tuple_size<start_of_clip>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -8260,8 +8260,8 @@ public:
 private:
   friend struct ::std::tuple_size<end_of_clip>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -8291,16 +8291,16 @@ namespace midi2::ump::flex_data {
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A const reference to word \p I of \p t.
-template <std::size_t I, typename T> auto const& get(T const& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto const& get(T const& t) noexcept {
+  return std::get<I>(t.words_);
 }
 /// Returns a reference to word \p I of the UMP message \p t.
 /// \tparam I  The index of the word to be returned.
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A reference to word \p I of \p t.
-template <std::size_t I, typename T> auto& get(T& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto& get(T& t) noexcept {
+  return std::get<I>(t.words_);
 }
 
 class set_tempo;
@@ -8508,8 +8508,8 @@ public:
 private:
   friend struct ::std::tuple_size<set_tempo>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -8685,8 +8685,8 @@ public:
 private:
   friend struct ::std::tuple_size<set_time_signature>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -8892,8 +8892,8 @@ public:
 private:
   friend struct ::std::tuple_size<set_metronome>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -9291,8 +9291,8 @@ public:
 private:
   friend struct ::std::tuple_size<set_key_signature>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -9650,8 +9650,8 @@ public:
 private:
   friend struct ::std::tuple_size<set_chord_name>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -10105,8 +10105,8 @@ public:
 private:
   friend struct ::std::tuple_size<text_common>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -10140,16 +10140,16 @@ namespace midi2::ump::data128 {
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A const reference to word \p I of \p t.
-template <std::size_t I, typename T> auto const& get(T const& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto const& get(T const& t) noexcept {
+  return std::get<I>(t.words_);
 }
 /// Returns a reference to word \p I of the UMP message \p t.
 /// \tparam I  The index of the word to be returned.
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A reference to word \p I of \p t.
-template <std::size_t I, typename T> auto& get(T& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto& get(T& t) noexcept {
+  return std::get<I>(t.words_);
 }
 
 namespace details {
@@ -10166,16 +10166,16 @@ template <ump::mt::data128 Status> class sysex8;
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A const reference to word \p I of \p t.
-template <std::size_t I, typename T> auto const& get(T const& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto const& get(T const& t) noexcept {
+  return std::get<I>(t.words_);
 }
 /// Returns a reference to word \p I of the UMP message \p t.
 /// \tparam I  The index of the word to be returned.
 /// \tparam T  The type of the UMP message.
 /// \param t  The UMP message.
 /// \returns A reference to word \p I of \p t.
-template <std::size_t I, typename T> auto& get(T& t) noexcept {
-  return get<I>(t.words_);
+template <std::size_t I, typename T> constexpr auto& get(T& t) noexcept {
+  return std::get<I>(t.words_);
 }
 
 }  // end namespace details
@@ -10593,8 +10593,8 @@ public:
 private:
   friend struct ::std::tuple_size<sysex8>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_{};
 };
@@ -10831,8 +10831,8 @@ public:
 private:
   friend struct ::std::tuple_size<mds_header>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
@@ -10988,8 +10988,8 @@ public:
 private:
   friend struct ::std::tuple_size<mds_payload>;
   template <std::size_t I, typename T> friend struct ::std::tuple_element;
-  template <std::size_t I, typename T> friend auto const& get(T const&) noexcept;
-  template <std::size_t I, typename T> friend auto& get(T&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto const& get(T const&) noexcept;
+  template <std::size_t I, typename T> friend constexpr auto& get(T&) noexcept;
 
   std::tuple<word0, word1, word2, word3> words_;
 };
