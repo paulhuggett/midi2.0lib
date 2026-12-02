@@ -25,6 +25,7 @@
 #include <system_error>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 // google mock/test/fuzz
 #include <gmock/gmock.h>
@@ -36,6 +37,7 @@
 namespace {
 
 using testing::ElementsAre;
+using testing::ElementsAreArray;
 using testing::InSequence;
 using testing::StrictMock;
 
@@ -217,6 +219,18 @@ public:
       return false;
     });
   }
+  /// Dispatches \p message and expects that its words are passed to the utility.unknown() handler.
+  /// \tparam Message  The type of the message.
+  /// \param message  The message to be dispatched.
+  template <typename Message> void expect_unknown(Message const& message) {
+    std::vector<std::uint32_t> words;
+    midi2::ump::apply(message, [&words](std::uint32_t const v) {
+      words.push_back(v);
+      return false;
+    });
+    EXPECT_CALL(config_.utility, unknown(config_.context, ElementsAreArray(words)));
+    this->apply(message);
+  }
 
   struct mocked_config {
     context_type context = 42;
@@ -265,6 +279,11 @@ TEST_F(UMPDispatcherUtility, DeltaClockstampTqpn) {
   message.ticks_pqn(0b1010101010101010);
   EXPECT_CALL(config_.utility, delta_clockstamp_tpqn(config_.context, message)).Times(1);
   this->apply(message);
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherUtility, DeltaClockstampTqpnZeroIsUnknown) {
+  // 0 ticks per quarter note is reserved (M2-104 section 7.2.3.1).
+  this->expect_unknown(midi2::ump::utility::delta_clockstamp_tpqn{}.ticks_pqn(0));
 }
 // NOLINTNEXTLINE
 TEST_F(UMPDispatcherUtility, DeltaClockstamp) {
@@ -412,6 +431,12 @@ TEST_F(UMPDispatcher, Data64SysExIn1) {
   this->apply(message);
 }
 // NOLINTNEXTLINE
+TEST_F(UMPDispatcher, Data64SysExTooManyBytesIsUnknown) {
+  // A SysEx7 UMP holds at most 6 bytes (M2-104 section 7.7).
+  this->expect_unknown(midi2::ump::data64::sysex7_in_1{}.number_of_bytes(7));
+  this->expect_unknown(midi2::ump::data64::sysex7_end{}.number_of_bytes(15));
+}
+// NOLINTNEXTLINE
 TEST_F(UMPDispatcher, Data64Sysex8StartAndEnd) {
   constexpr auto group = std::uint8_t{1};
   constexpr auto m0 = midi2::ump::data64::sysex7_start{}
@@ -549,6 +574,21 @@ TEST_F(UMPDispatcherData128, Sysex8In1) {
   this->apply(message);
 }
 // NOLINTNEXTLINE
+TEST_F(UMPDispatcherData128, Sysex8ZeroBytesIsUnknown) {
+  // The number of bytes includes the mandatory stream ID, so 0 is not valid (M2-104 section 7.8).
+  this->expect_unknown(midi2::ump::data128::sysex8_in_1{}.number_of_bytes(0));
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherData128, Sysex8AbortOnlyInEnd) {
+  // 0xF aborts a SysEx8 message, but only in an End UMP (M2-104 section 7.8.1).
+  constexpr auto end = midi2::ump::data128::sysex8_end{}.number_of_bytes(0xF);
+  EXPECT_CALL(config_.data128, sysex8_end(config_.context, end)).Times(1);
+  this->apply(end);
+  this->expect_unknown(midi2::ump::data128::sysex8_start{}.number_of_bytes(0xF));
+  this->expect_unknown(midi2::ump::data128::sysex8_continue{}.number_of_bytes(0xF));
+  this->expect_unknown(midi2::ump::data128::sysex8_in_1{}.number_of_bytes(0xF));
+}
+// NOLINTNEXTLINE
 TEST_F(UMPDispatcherData128, Sysex8StartAndEnd) {
   constexpr auto group = std::uint8_t{0};
   constexpr auto stream_id = std::uint8_t{0};
@@ -638,6 +678,11 @@ TEST_F(UMPDispatcherData128, MixedDatSet) {
   this->apply(header);
   this->apply(payload);
 }
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherData128, MixedDataSetChunkZeroIsUnknown) {
+  // Chunks are numbered from 1 (M2-104 section 7.9).
+  this->expect_unknown(midi2::ump::data128::mds_header{}.chunks_in_mds(1).chunk_num(0));
+}
 
 // NOLINTNEXTLINE
 TEST_F(UMPDispatcher, PartialMessageThenClear) {
@@ -671,9 +716,22 @@ class UMPDispatcherStream : public UMPDispatcher {};
 // NOLINTNEXTLINE
 TEST_F(UMPDispatcherStream, EndpointDiscovery) {
   constexpr auto message =
-      midi2::ump::stream::endpoint_discovery{}.format(0x03).version_major(0x01).version_minor(0x01).filter(0b00011111);
+      midi2::ump::stream::endpoint_discovery{}.format(0x00).version_major(0x01).version_minor(0x01).filter(0b00011111);
   EXPECT_CALL(config_.stream, endpoint_discovery(config_.context, message)).Times(1);
   this->apply(message);
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherStream, SinglePacketMessageWithFormatIsUnknown) {
+  // These messages are always complete in one UMP, so their format must be 0.
+  this->expect_unknown(midi2::ump::stream::endpoint_discovery{}.format(3));
+  this->expect_unknown(midi2::ump::stream::endpoint_info_notification{}.format(1));
+  this->expect_unknown(midi2::ump::stream::device_identity_notification{}.format(2));
+  this->expect_unknown(midi2::ump::stream::jr_configuration_request{}.format(1));
+  this->expect_unknown(midi2::ump::stream::jr_configuration_notification{}.format(1));
+  this->expect_unknown(midi2::ump::stream::function_block_discovery{}.format(1));
+  this->expect_unknown(midi2::ump::stream::function_block_info_notification{}.format(1));
+  this->expect_unknown(midi2::ump::stream::start_of_clip{}.format(1));
+  this->expect_unknown(midi2::ump::stream::end_of_clip{}.format(1));
 }
 // NOLINTNEXTLINE
 TEST_F(UMPDispatcherStream, EndpointInfoNotification) {
@@ -770,6 +828,17 @@ TEST_F(UMPDispatcherStream, FunctionBlockDiscovery) {
   this->apply(message);
 }
 // NOLINTNEXTLINE
+TEST_F(UMPDispatcherStream, FunctionBlockDiscoveryAll) {
+  constexpr auto message = midi2::ump::stream::function_block_discovery{}.block_num(0xFF).filter(0b11);
+  EXPECT_CALL(config_.stream, function_block_discovery(config_.context, message)).Times(1);
+  this->apply(message);
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherStream, FunctionBlockDiscoveryBadBlockIsUnknown) {
+  // Function blocks are numbered 0-31; 0xFF requests all of them (M2-104 section 7.1.7).
+  this->expect_unknown(midi2::ump::stream::function_block_discovery{}.block_num(0x20));
+}
+// NOLINTNEXTLINE
 TEST_F(UMPDispatcherStream, FunctionBlockInfoNotification) {
   constexpr auto message = midi2::ump::stream::function_block_info_notification{}
                                .format(0x00)
@@ -778,12 +847,21 @@ TEST_F(UMPDispatcherStream, FunctionBlockInfoNotification) {
                                .ui_hint(0b10)
                                .midi1(0)
                                .direction(0b10)
-                               .first_group(0b10101010)
+                               .first_group(0x0)
                                .num_spanned(0x10)
                                .ci_message_version(0x1)
                                .max_sys8_streams(2);
   EXPECT_CALL(config_.stream, function_block_info_notification(config_.context, message)).Times(1);
   this->apply(message);
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherStream, FunctionBlockInfoNotificationBadFieldsAreUnknown) {
+  // M2-104 section 7.1.8: the block number is 0-31, the first group 0x0-0xF, and the number of groups spanned 1-16.
+  using midi2::ump::stream::function_block_info_notification;
+  this->expect_unknown(function_block_info_notification{}.block_num(0x20));
+  this->expect_unknown(function_block_info_notification{}.first_group(0x10));
+  this->expect_unknown(function_block_info_notification{}.num_spanned(0));
+  this->expect_unknown(function_block_info_notification{}.num_spanned(17));
 }
 // NOLINTNEXTLINE
 TEST_F(UMPDispatcherStream, FunctionBlockNameNotification) {
@@ -805,6 +883,10 @@ TEST_F(UMPDispatcherStream, FunctionBlockNameNotification) {
                                .name12('n');
   EXPECT_CALL(config_.stream, function_block_name_notification(config_.context, message)).Times(1);
   this->apply(message);
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherStream, FunctionBlockNameNotificationBadBlockIsUnknown) {
+  this->expect_unknown(midi2::ump::stream::function_block_name_notification{}.block_num(0x20));
 }
 // NOLINTNEXTLINE
 TEST_F(UMPDispatcherStream, StartOfClip) {
@@ -959,18 +1041,78 @@ TEST_F(UMPDispatcherFlexData, PerformanceText) {
 TEST_F(UMPDispatcherFlexData, ReservedStatusBank3) {
   // Status banks 0x03-0xFF are reserved (M2-104 table 11): they are not text messages.
   auto const message = midi2::ump::flex_data::text_common{}.group(0).form(0).address(1).status_bank(3).status(1);
-  EXPECT_CALL(config_.utility,
-              unknown(config_.context, ElementsAre(std::uint32_t{get<0>(message)}, std::uint32_t{get<1>(message)},
-                                                   std::uint32_t{get<2>(message)}, std::uint32_t{get<3>(message)})));
-  this->apply(message);
+  this->expect_unknown(message);
 }
 // NOLINTNEXTLINE
 TEST_F(UMPDispatcherFlexData, ReservedStatusBankFF) {
   auto const message = midi2::ump::flex_data::text_common{}.group(0).form(0).address(1).status_bank(0xFF).status(1);
-  EXPECT_CALL(config_.utility,
-              unknown(config_.context, ElementsAre(std::uint32_t{get<0>(message)}, std::uint32_t{get<1>(message)},
-                                                   std::uint32_t{get<2>(message)}, std::uint32_t{get<3>(message)})));
+  this->expect_unknown(message);
+}
+// Messages whose first word holds a Form or Address value that is reserved for that message are passed to unknown()
+// rather than to their handler.
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, SetTempoToChannelIsUnknown) {
+  // Set Tempo may only be sent to a group (Address 1).
+  this->expect_unknown(midi2::ump::flex_data::set_tempo{}.address(0).value1(0x01312D00));
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, SetTimeSignatureNonZeroFormIsUnknown) {
+  this->expect_unknown(midi2::ump::flex_data::set_time_signature{}.form(1).numerator(4).denominator(2));
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, SetMetronomeReservedAddressIsUnknown) {
+  this->expect_unknown(midi2::ump::flex_data::set_metronome{}.address(3).num_clocks_per_primary_click(24));
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, SetKeySignatureReservedAddressIsUnknown) {
+  // Set Key Signature may be sent to a channel (Address 0) or a group (Address 1); 2 and 3 are reserved.
+  this->expect_unknown(
+      midi2::ump::flex_data::set_key_signature{}.address(3).tonic_note(midi2::ump::flex_data::note::e));
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, SetKeySignatureToChannel) {
+  constexpr auto message =
+      midi2::ump::flex_data::set_key_signature{}.address(0).channel(5).tonic_note(midi2::ump::flex_data::note::e);
+  EXPECT_CALL(config_.flex, set_key_signature(config_.context, message)).Times(1);
   this->apply(message);
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, SetChordNameReservedAddressIsUnknown) {
+  this->expect_unknown(midi2::ump::flex_data::set_chord_name{}.address(2).chord_tonic(midi2::ump::flex_data::note::e));
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, SetChordNameNonZeroFormIsUnknown) {
+  using midi2::ump::flex_data::set_chord_name;
+  auto message = set_chord_name{}.address(1).chord_tonic(midi2::ump::flex_data::note::e);
+  get<0>(message).set<set_chord_name::word0::form>(3U);
+  this->expect_unknown(message);
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, TextReservedAddressIsUnknown) {
+  this->expect_unknown(midi2::ump::flex_data::text_common{}.address(2).status_bank(1).status(1).data({'a', 'b'}));
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, PerformanceTextReservedAddressIsUnknown) {
+  this->expect_unknown(midi2::ump::flex_data::text_common{}.address(3).status_bank(2).status(1).data({'l', 'a'}));
+}
+// Messages with an invalid value in a word other than the first are also passed to unknown().
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, SetKeySignatureInvalidTonicNoteIsUnknown) {
+  using midi2::ump::flex_data::note;
+  this->expect_unknown(midi2::ump::flex_data::set_key_signature{}.address(0).tonic_note(static_cast<note>(-1)));
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, SetChordNameReservedTonicSharpsFlatsIsUnknown) {
+  using midi2::ump::flex_data::note;
+  using midi2::ump::flex_data::sharps_flats;
+  // -8 is valid for the bass note's sharps/flats but reserved for the chord tonic's (M2-104 table 13).
+  this->expect_unknown(
+      midi2::ump::flex_data::set_chord_name{}.chord_tonic(note::e).tonic_sharps_flats(sharps_flats::chord_tonic));
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherFlexData, SetChordNameInvalidBassNoteIsUnknown) {
+  using midi2::ump::flex_data::note;
+  this->expect_unknown(midi2::ump::flex_data::set_chord_name{}.chord_tonic(note::e).bass_note(static_cast<note>(-1)));
 }
 
 // A context type which can be neither copied nor moved.

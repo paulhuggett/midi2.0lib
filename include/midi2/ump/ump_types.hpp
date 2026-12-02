@@ -432,6 +432,20 @@ constexpr bool check(T const& message) {
   }
 }
 
+/// Calls the check() method of each word of a UMP message of type \p T on the corresponding raw 32-bit word.
+///
+/// This can be used to validate a message's words, received perhaps from another device, before the message is
+/// constructed from them.
+///
+/// \tparam T  A message type. One of the types defined in the midi2::ump namespace.
+/// \param words  The words of a message of type \p T.
+/// \returns  True if each of the check() functions returns true, false otherwise.
+template <ump_message T> constexpr bool check(std::span<std::uint32_t const, std::tuple_size_v<T>> const words) {
+  return [words]<std::size_t... Index>(std::index_sequence<Index...>) {
+    return (std::tuple_element_t<Index, T>{words[Index]}.check() && ...);
+  }(std::make_index_sequence<std::tuple_size_v<T>>{});
+}
+
 /// \brief The maximum number of elements held by a UMP message type which is accessible as an array, such as the
 ///   data bytes of a sysex7 message or the characters of an endpoint name notification.
 ///
@@ -553,13 +567,13 @@ template <typename T> inline constexpr std::size_t max_size_v = max_size<T>::val
 
 /// Defines a constructor for the class specified by the \p group and \p message parameters which takes a span of
 /// std::uint32_t with a size equal to the number of words in the message. The constructor initialises the message from
-/// the span and, in a debug build, asserts that the first word of the message is valid (that is, the message type
-/// and status fields are correct).
+/// the span and, in a debug build, asserts that every word of the message is valid (that is, that each word's check()
+/// member function returns true).
 #define MIDI2_SPAN_CTOR(group, message)                                            \
   constexpr ::midi2::ump::group::message::message(                                 \
       ::std::span<::std::uint32_t, ::std::tuple_size_v<message>> const m) noexcept \
       : words_{span_to_tuple(m)} {                                                 \
-    assert(get<0>(words_).check());                                                \
+    assert(::midi2::ump::check<message>(m));                                       \
   }
 
 namespace midi2::ump {
@@ -838,10 +852,15 @@ public:
     static constexpr auto message = ump::mt::utility::delta_clock_tick;
     /// Default constructs the word with the mt and status fields set to the values which identify
     /// this message. All other fields are zero.
-    constexpr word0() noexcept { this->init<mt, status>(message); }
+    constexpr word0() noexcept {
+      this->init<mt, status>(message);
+      this->set<ticks_pqn>(1U);
+    }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<ticks_pqn>() != 0U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0x0 (message_type::utility).
     using mt = adt::bit_range<28, 4>;
@@ -857,7 +876,8 @@ public:
   };
 
   /// Default constructs a Delta Clockstamp Ticks Per Quarter Note (DCTPQ) message. The fields which identify the
-  /// message are initialized; all other fields are zero.
+  /// message are initialized and the number of ticks per quarter note is 1, the smallest valid value; all other fields
+  /// are zero.
   constexpr delta_clockstamp_tpqn() noexcept = default;
   /// Constructs a Delta Clockstamp Ticks Per Quarter Note (DCTPQ) message from 1 raw 32-bit word.
   /// In a debug build, checks that the class invariants hold.
@@ -2671,7 +2691,9 @@ public:
     constexpr word0() noexcept { this->init<mt, status>(message); }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<number_of_bytes>() <= 6U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0x3 (message_type::data64).
     using mt = adt::bit_range<28, 4>;
@@ -2724,7 +2746,7 @@ public:
   /// In a debug build, checks that the class invariants hold.
   /// \param m  The words of the message.
   constexpr explicit sysex7(std::span<std::uint32_t, 2> const m) noexcept : words_{span_to_tuple(m)} {
-    assert(get<0>(words_).check());
+    assert(::midi2::ump::check<sysex7>(m));
   }
   /// Compares two messages for equality.
   /// \returns True if the two messages are equal, false otherwise.
@@ -5053,6 +5075,13 @@ template <std::size_t I, typename T> auto& get(T& t) noexcept {
   return get<I>(t.words_);
 }
 
+/// The largest Function Block number. A UMP Endpoint has at most 32 Function Blocks, numbered from 0 (M2-104 sections
+/// 7.1.2 and 7.1.8).
+inline constexpr std::uint8_t max_function_block = 0x1F;
+/// The Function Block number in a Function Block Discovery message which requests every Function Block (M2-104
+/// section 7.1.7).
+inline constexpr std::uint8_t all_function_blocks = 0xFF;
+
 class endpoint_discovery;
 class endpoint_info_notification;
 class device_identity_notification;
@@ -5155,7 +5184,9 @@ public:
     constexpr word0() noexcept { this->init<mt, status>(message); }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<format>() == 0U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xF (message_type::stream).
     using mt = adt::bit_range<28, 4>;
@@ -5331,7 +5362,9 @@ public:
     constexpr word0() noexcept { this->init<mt, status>(message); }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<format>() == 0U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xF (message_type::stream).
     using mt = adt::bit_range<28, 4>;
@@ -5552,7 +5585,9 @@ public:
     constexpr word0() noexcept { this->init<mt, status>(message); }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<format>() == 0U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xF (message_type::stream).
     using mt = adt::bit_range<28, 4>;
@@ -6794,7 +6829,9 @@ public:
     constexpr word0() noexcept { this->init<mt, status>(message); }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<format>() == 0U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xF (message_type::stream).
     using mt = adt::bit_range<28, 4>;
@@ -6966,7 +7003,9 @@ public:
     constexpr word0() noexcept { this->init<mt, status>(message); }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<format>() == 0U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xF (message_type::stream).
     using mt = adt::bit_range<28, 4>;
@@ -7139,7 +7178,11 @@ public:
     constexpr word0() noexcept { this->init<mt, status>(message); }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      auto const block = this->get<block_num>();
+      return this->word_base::check<mt, status>(message) && this->get<format>() == 0U &&
+             (block <= max_function_block || block == all_function_blocks);
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xF (message_type::stream).
     using mt = adt::bit_range<28, 4>;
@@ -7310,7 +7353,10 @@ public:
     constexpr word0() noexcept { this->init<mt, status>(message); }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<format>() == 0U &&
+             this->get<block_num>() <= max_function_block;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xF (message_type::stream).
     using mt = adt::bit_range<28, 4>;
@@ -7341,10 +7387,16 @@ public:
   class word1 : public details::word_base {
   public:
     using word_base::word_base;
-    /// Checks that the fields of this word hold valid values for this message.
+    /// Default constructs the word with the number of groups spanned set to 1, the smallest valid value. All other
+    /// fields are zero.
+    constexpr word1() noexcept { this->set<num_spanned>(1U); }
+    /// Checks that the fields of this word hold valid values for this message: the first group must be 0x0-0xF and
+    /// the number of groups spanned must be 1-16 (M2-104 section 7.1.8).
     /// \returns True if the word is valid, false otherwise.
-    // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
-    [[nodiscard]] constexpr bool check() const noexcept { return true; }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      auto const spanned = this->get<num_spanned>();
+      return this->get<first_group>() <= 0xFU && spanned >= 1U && spanned <= 16U;
+    }
     /// Defines the bit position of the first group field: the lowest numbered group (0x0-0xF) which is a member of this
     /// function block.
     using first_group = adt::bit_range<24, 8>;
@@ -7380,7 +7432,7 @@ public:
   };
 
   /// Default constructs a Function Block Info Notification message. The fields which identify the message are
-  /// initialized; all other fields are zero.
+  /// initialized and the number of groups spanned is 1, the smallest valid value; all other fields are zero.
   constexpr function_block_info_notification() noexcept = default;
   /// Constructs a Function Block Info Notification message from 4 raw 32-bit words.
   /// In a debug build, checks that the class invariants hold.
@@ -7541,7 +7593,9 @@ public:
     constexpr word0() noexcept { this->init<mt, status>(message); }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<block_num>() <= max_function_block;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xF (message_type::stream).
     using mt = adt::bit_range<28, 4>;
@@ -7962,7 +8016,9 @@ public:
     constexpr word0() noexcept { this->init<mt, status>(message); }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<format>() == 0U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xF (message_type::stream).
     using mt = adt::bit_range<28, 4>;
@@ -8096,7 +8152,9 @@ public:
     constexpr word0() noexcept { this->init<mt, status>(message); }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      return this->word_base::check<mt, status>(message) && this->get<format>() == 0U;
+    }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xF (message_type::stream).
     using mt = adt::bit_range<28, 4>;
@@ -9616,10 +9674,11 @@ public:
     /// Default constructs the word with the mt field set to the message type. All other fields are
     /// zero.
     constexpr word0() noexcept { this->set<mt>(std::to_underlying(ump::message_type::flex_data)); }
-    /// Checks that the fields of this word hold valid values for this message.
+    /// Checks that the fields of this word hold valid values for this message. The address field must be 0
+    /// (Channel) or 1 (Group): 2 and 3 are reserved (M2-104 section 7.5.1, table 10).
     /// \returns True if the word is valid, false otherwise.
     [[nodiscard]] constexpr bool check() const noexcept {
-      return this->get<mt>() == std::to_underlying(ump::message_type::flex_data);
+      return this->get<mt>() == std::to_underlying(ump::message_type::flex_data) && this->get<address>() <= 1U;
     }
 
     /// Defines the bit position of the mt (message-type) field. Always 0xD (message_type::flex_data).
@@ -10140,10 +10199,18 @@ public:
     static constexpr auto message = Status;
     /// Default constructs the word with the mt and status fields set to the values which identify
     /// this message. All other fields are zero.
-    constexpr word0() noexcept { this->init<mt, status>(message); }
+    constexpr word0() noexcept {
+      this->init<mt, status>(message);
+      this->set<number_of_bytes>(1U);
+    }
     /// Checks that the fields of this word hold valid values for this message.
     /// \returns True if the word is valid, false otherwise.
-    [[nodiscard]] constexpr bool check() const noexcept { return this->word_base::check<mt, status>(message); }
+    [[nodiscard]] constexpr bool check() const noexcept {
+      // The number of bytes includes the stream ID, so it is at least 1. 0xF aborts a message in an End UMP.
+      auto const n = this->get<number_of_bytes>();
+      return this->word_base::check<mt, status>(message) &&
+             ((n >= 1U && n <= 14U) || (message == ump::mt::data128::sysex8_end && n == 0xFU));
+    }
     /// Defines the bit position of the mt (message-type) field. Always 0x5 (message_type::data128).
     using mt = adt::bit_range<28, 4>;
     /// Defines the bit position of the group field
@@ -10212,13 +10279,13 @@ public:
   };
 
   /// Default constructs a System Exclusive 8 (8-Bit) message. The fields which identify the message are
-  /// initialized; all other fields are zero.
+  /// initialized and the number of bytes is 1 (the stream ID with no data); all other fields are zero.
   constexpr sysex8() noexcept = default;
   /// Constructs a System Exclusive 8 (8-Bit) message from 4 raw 32-bit words.
   /// In a debug build, checks that the class invariants hold.
   /// \param m  The words of the message.
   constexpr explicit sysex8(std::span<std::uint32_t, 4> const m) noexcept : words_{span_to_tuple(m)} {
-    assert(get<0>(words_).check());
+    assert(::midi2::ump::check<sysex8>(m));
   }
   /// Compares two messages for equality.
   /// \returns True if the two messages are equal, false otherwise.
@@ -10619,10 +10686,13 @@ public:
   class word1 : public ump::details::word_base {
   public:
     using word_base::word_base;
-    /// Checks that the fields of this word hold valid values for this message.
+    /// Default constructs the word with the number of this chunk set to 1, the number of the first chunk. All other
+    /// fields are zero.
+    constexpr word1() noexcept { this->set<chunk_num>(1U); }
+    /// Checks that the fields of this word hold valid values for this message: chunks are numbered from 1
+    /// (M2-104 section 7.9).
     /// \returns True if the word is valid, false otherwise.
-    // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
-    [[nodiscard]] constexpr bool check() const noexcept { return true; }
+    [[nodiscard]] constexpr bool check() const noexcept { return this->get<chunk_num>() != 0U; }
 
     /// Defines the bit position of the number of chunks in the mixed data set field. 0 means that the number of chunks
     /// is unknown.
@@ -10660,7 +10730,7 @@ public:
   };
 
   /// Default constructs a Mixed Data Set Header message. The fields which identify the message are
-  /// initialized; all other fields are zero.
+  /// initialized and the number of this chunk is 1; all other fields are zero.
   constexpr mds_header() noexcept = default;
   /// Constructs a Mixed Data Set Header message from 4 raw 32-bit words.
   /// In a debug build, checks that the class invariants hold.
