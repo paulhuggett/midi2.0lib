@@ -259,7 +259,7 @@ template <typename T> ump_dispatcher(T) -> ump_dispatcher<T>;
 template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::utility_message() {
-  constexpr auto size = ump_message_size(message_type::utility);
+  constexpr auto size = message_size<message_type::utility>();
   auto const span = std::span<std::uint32_t, size>{message_.data(), size};
   assert(pos_ == size);
 
@@ -286,9 +286,9 @@ void ump_dispatcher<Config>::utility_message() {
 template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::system_message() {
-  constexpr auto size = ump_message_size(message_type::system);
+  constexpr auto size = message_size<message_type::system>();
   auto const span = std::span<std::uint32_t, size>{message_.data(), size};
-  assert(pos_ == span.size());
+  assert(pos_ == size);
 
   using enum mt::system_crt;
   auto& c = this->config();
@@ -313,9 +313,9 @@ void ump_dispatcher<Config>::system_message() {
 template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::m1cvm_message() {
-  constexpr auto size = ump_message_size(message_type::system);
+  constexpr auto size = message_size<message_type::m1cvm>();
   auto const span = std::span<std::uint32_t, size>{message_.data(), size};
-  assert(pos_ == span.size());
+  assert(pos_ == size);
 
   using enum mt::m1cvm;
   auto& c = this->config();
@@ -336,7 +336,7 @@ void ump_dispatcher<Config>::m1cvm_message() {
 template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::data64_message() {
-  constexpr auto size = ump_message_size(message_type::data64);
+  constexpr auto size = message_size<message_type::data64>();
   auto const span = std::span<std::uint32_t, size>{message_.data(), size};
   assert(pos_ == size);
 
@@ -392,7 +392,7 @@ void ump_dispatcher<Config>::m2cvm_message() {
   case pitch_bend: MIDI2_CALL_IF_VALID(m2cvm::pitch_bend, c.m2cvm.pitch_bend); break;
     // 7.4.12 MIDI 2.0 Per-Note Pitch Bend Message
   case pitch_bend_per_note: MIDI2_CALL_IF_VALID(m2cvm::per_note_pitch_bend, c.m2cvm.per_note_pitch_bend); break;
-  default: c.utility.unknown(c.context, std::span{message_.data(), 2}); break;
+  default: c.utility.unknown(c.context, span); break;
   }
 }
 
@@ -445,7 +445,7 @@ void ump_dispatcher<Config>::stream_message() {
   case mt::stream::start_of_clip: MIDI2_CALL_IF_VALID(start_of_clip, c.stream.start_of_clip); break;
     // 7.1.11 End of Clip Message
   case mt::stream::end_of_clip: MIDI2_CALL_IF_VALID(end_of_clip, c.stream.end_of_clip); break;
-  default: c.utility.unknown(c.context, std::span{message_.data(), 4}); break;
+  default: c.utility.unknown(c.context, span); break;
   }
 }
 
@@ -454,7 +454,7 @@ void ump_dispatcher<Config>::stream_message() {
 template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::data128_message() {
-  constexpr auto size = message_size<message_type::stream>();
+  constexpr auto size = message_size<message_type::data128>();
   auto const span = std::span<std::uint32_t, size>{message_.data(), size};
   assert(pos_ == size);
 

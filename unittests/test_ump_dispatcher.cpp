@@ -543,6 +543,16 @@ TEST_F(UMPDispatcherMIDI2CVM, NRPNController) {
   EXPECT_CALL(config_.m2cvm, nrpn_controller(config_.context, message)).Times(1);
   this->apply(message);
 }
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherMIDI2CVM, BadStatus) {
+  // Status 0x7 is not assigned to a MIDI 2.0 Channel Voice message.
+  constexpr std::uint32_t word0 =
+      (std::uint32_t{std::to_underlying(midi2::ump::message_type::m2cvm)} << 28) | (std::uint32_t{0x7} << 20);
+  constexpr std::uint32_t word1 = 0x12345678;
+  EXPECT_CALL(config_.utility, unknown(config_.context, ElementsAre(word0, word1)));
+  dispatcher_.dispatch(word0);
+  dispatcher_.dispatch(word1);
+}
 
 //*     _      _          _ ___ ___  *
 //*  __| |__ _| |_ __ _  / |_  | _ ) *
@@ -901,6 +911,20 @@ TEST_F(UMPDispatcherStream, EndOfClip) {
   constexpr auto message = midi2::ump::stream::end_of_clip{}.format(0x00);
   EXPECT_CALL(config_.stream, end_of_clip(config_.context, message)).Times(1);
   this->apply(message);
+}
+// NOLINTNEXTLINE
+TEST_F(UMPDispatcherStream, BadStatus) {
+  // Status 0x3FF is not assigned to a UMP Stream message.
+  constexpr std::uint32_t word0 =
+      (std::uint32_t{std::to_underlying(midi2::ump::message_type::stream)} << 28) | (std::uint32_t{0x3FF} << 16);
+  constexpr std::uint32_t word1 = 0x12345678;
+  constexpr std::uint32_t word2 = 0x9ABCDEF0;
+  constexpr std::uint32_t word3 = 0x0FEDCBA9;
+  EXPECT_CALL(config_.utility, unknown(config_.context, ElementsAre(word0, word1, word2, word3)));
+  dispatcher_.dispatch(word0);
+  dispatcher_.dispatch(word1);
+  dispatcher_.dispatch(word2);
+  dispatcher_.dispatch(word3);
 }
 
 //*  ___ _           ___       _         *
