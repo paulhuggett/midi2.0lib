@@ -104,7 +104,11 @@ These messages are passed to ``config().utility.unknown(context, words)``, where
 * a message with a reserved or unknown status within a known message type;
 * a Flex Data message with a status bank of 0 and a status that isn't one of the five
   listed below;
-* a Flex Data message with a reserved status bank (0x03 to 0xFF).
+* a Flex Data message with a reserved status bank (0x03 to 0xFF);
+* a message whose words fail ``check()`` because a field holds a value that M2-104
+  doesn't permit for that message: for example, a SysEx7 message with more than six
+  bytes, or a Flex Data message with a reserved ``address`` (see :doc:`ump-messages`).
+  The dispatcher checks the words before it constructs the message.
 
 A Flex Data message with a status bank of 1 (Metadata Text) or 2 (Performance Text
 Events) is passed to ``config().flex.text(context, m)`` as a ``flex_data::text_common``.

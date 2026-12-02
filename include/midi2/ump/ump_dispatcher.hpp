@@ -20,6 +20,7 @@
 #include <concepts>
 #include <cstdint>
 #include <span>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -36,7 +37,7 @@ namespace midi2::ump {
 /// \brief Returns the number of 32-bit words in a UMP message of the given message type.
 /// \param mt  The message type.
 /// \returns The number of 32-bit words in a message of type \p mt.
-[[nodiscard]] constexpr unsigned ump_message_size(message_type const mt) {
+[[nodiscard]] constexpr unsigned ump_message_size(message_type const mt) noexcept {
   using enum message_type;
   switch (mt) {
   case utility: return message_size<utility>();
@@ -112,7 +113,8 @@ template <typename Context> struct function_config {
 /// \brief Accepts a sequence of 32-bit UMP words, assembles them into complete messages, and calls the configured
 /// handler for each message.
 ///
-/// Messages whose message type or status is reserved or not recognized are passed to the utility.unknown() handler.
+/// Messages whose message type or status is reserved or not recognized are passed to the utility.unknown() handler,
+/// as are messages whose words fail ump::check() because a field holds a value that is not permitted for that message.
 ///
 /// \tparam Config  A type satisfying ump_dispatcher_config (or a std::reference_wrapper<> of one) which provides the
 ///   context value and the message handlers.
@@ -215,6 +217,25 @@ private:
   void stream_message();
   void data128_message();
   void flex_data_message();
+
+  /// Constructs a message of type \p Message from the words of \p span and passes it to \p handler if every word
+  /// passes its check() function. Otherwise, the words are passed to the utility.unknown() handler. The words come
+  /// from outside, so they must be checked before the message is constructed: they may hold values that are not
+  /// permitted for the message, such as a reserved Address in a Flex Data message.
+  ///
+  /// \tparam Message  The type of the message.
+  /// \tparam Handler  A function which can be called with a `Message const&`.
+  /// \param span  The words of the message.
+  /// \param handler  The function to be called with the message.
+  template <ump_message Message, std::invocable<Message const&> Handler>
+  void call_if_valid(std::span<std::uint32_t, std::tuple_size_v<Message>> const span, Handler const& handler) {
+    if (ump::check<Message>(span)) {
+      handler(Message{span});
+    } else {
+      auto& c = this->config();
+      c.utility.unknown(c.context, span);
+    }
+  }
   void unknown() {
     auto& c = this->config();
     c.utility.unknown(c.context, std::span{message_.data(), pos_});
@@ -230,6 +251,8 @@ private:
 /// \tparam T  The configuration type.
 template <typename T> ump_dispatcher(T) -> ump_dispatcher<T>;
 
+#define MIDI2_CALL_IF_VALID(type, fn) this->call_if_valid<type>(span, [&c](type const& m) { (fn)(c.context, m); })
+
 // utility message
 // ~~~~~~~~~~~~~~~
 // 32 bit utility messages
@@ -243,24 +266,16 @@ void ump_dispatcher<Config>::utility_message() {
   auto& c = this->config();
   using enum mt::utility;
   switch (static_cast<mt::utility>((message_[0] >> 20) & 0x0F)) {
-    // 7.2.1 NOOP
-  case noop:
-    c.utility.noop(c.context);
-    break;
-    // 7.2.2.1 JR Clock
-  case jr_clock:
-    c.utility.jr_clock(c.context, utility::jr_clock{span});
-    break;
-    // 7.2.2.2 JR Timestamp
-  case jr_ts:
-    c.utility.jr_timestamp(c.context, utility::jr_timestamp{span});
-    break;
-    // 7.2.3.1 Delta Clockstamp Ticks Per Quarter Note (DCTPQ)
-  case delta_clock_tick:
-    c.utility.delta_clockstamp_tpqn(c.context, utility::delta_clockstamp_tpqn{span});
-    break;
-    // 7.2.3.2 Delta Clockstamp (DC): Ticks Since Last Event
-  case delta_clock_since: c.utility.delta_clockstamp(c.context, utility::delta_clockstamp{span}); break;
+  // 7.2.1 NOOP
+  case noop: c.utility.noop(c.context); break;
+  // 7.2.2.1 JR Clock
+  case jr_clock: MIDI2_CALL_IF_VALID(utility::jr_clock, c.utility.jr_clock); break;
+  // 7.2.2.2 JR Timestamp
+  case jr_ts: MIDI2_CALL_IF_VALID(utility::jr_timestamp, c.utility.jr_timestamp); break;
+  // 7.2.3.1 Delta Clockstamp Ticks Per Quarter Note (DCTPQ)
+  case delta_clock_tick: MIDI2_CALL_IF_VALID(utility::delta_clockstamp_tpqn, c.utility.delta_clockstamp_tpqn); break;
+  // 7.2.3.2 Delta Clockstamp (DC): Ticks Since Last Event
+  case delta_clock_since: MIDI2_CALL_IF_VALID(utility::delta_clockstamp, c.utility.delta_clockstamp); break;
   default: c.utility.unknown(c.context, span); break;
   }
 }
@@ -278,16 +293,16 @@ void ump_dispatcher<Config>::system_message() {
   using enum mt::system_crt;
   auto& c = this->config();
   switch (static_cast<mt::system_crt>((message_[0] >> 16) & 0xFF)) {
-  case timing_code: c.system.midi_time_code(c.context, system::midi_time_code{span}); break;
-  case spp: c.system.song_position_pointer(c.context, system::song_position_pointer{span}); break;
-  case song_select: c.system.song_select(c.context, system::song_select{span}); break;
-  case tune_request: c.system.tune_request(c.context, system::tune_request{span}); break;
-  case timing_clock: c.system.timing_clock(c.context, system::timing_clock{span}); break;
-  case sequence_start: c.system.seq_start(c.context, system::sequence_start{span}); break;
-  case sequence_continue: c.system.seq_continue(c.context, system::sequence_continue{span}); break;
-  case sequence_stop: c.system.seq_stop(c.context, system::sequence_stop{span}); break;
-  case active_sensing: c.system.active_sensing(c.context, system::active_sensing{span}); break;
-  case system_reset: c.system.reset(c.context, system::reset{span}); break;
+  case timing_code: MIDI2_CALL_IF_VALID(system::midi_time_code, c.system.midi_time_code); break;
+  case spp: MIDI2_CALL_IF_VALID(system::song_position_pointer, c.system.song_position_pointer); break;
+  case song_select: MIDI2_CALL_IF_VALID(system::song_select, c.system.song_select); break;
+  case tune_request: MIDI2_CALL_IF_VALID(system::tune_request, c.system.tune_request); break;
+  case timing_clock: MIDI2_CALL_IF_VALID(system::timing_clock, c.system.timing_clock); break;
+  case sequence_start: MIDI2_CALL_IF_VALID(system::sequence_start, c.system.seq_start); break;
+  case sequence_continue: MIDI2_CALL_IF_VALID(system::sequence_continue, c.system.seq_continue); break;
+  case sequence_stop: MIDI2_CALL_IF_VALID(system::sequence_stop, c.system.seq_stop); break;
+  case active_sensing: MIDI2_CALL_IF_VALID(system::active_sensing, c.system.active_sensing); break;
+  case system_reset: MIDI2_CALL_IF_VALID(system::reset, c.system.reset); break;
   default: c.utility.unknown(c.context, span); break;
   }
 }
@@ -305,13 +320,13 @@ void ump_dispatcher<Config>::m1cvm_message() {
   using enum mt::m1cvm;
   auto& c = this->config();
   switch (static_cast<mt::m1cvm>((message_[0] >> 20) & 0xF)) {
-  case note_off: c.m1cvm.note_off(c.context, m1cvm::note_off{span}); break;
-  case note_on: c.m1cvm.note_on(c.context, m1cvm::note_on{span}); break;
-  case poly_pressure: c.m1cvm.poly_pressure(c.context, m1cvm::poly_pressure{span}); break;
-  case cc: c.m1cvm.control_change(c.context, m1cvm::control_change{span}); break;
-  case program_change: c.m1cvm.program_change(c.context, m1cvm::program_change{span}); break;
-  case channel_pressure: c.m1cvm.channel_pressure(c.context, m1cvm::channel_pressure{span}); break;
-  case pitch_bend: c.m1cvm.pitch_bend(c.context, m1cvm::pitch_bend{span}); break;
+  case note_off: MIDI2_CALL_IF_VALID(m1cvm::note_off, c.m1cvm.note_off); break;
+  case note_on: MIDI2_CALL_IF_VALID(m1cvm::note_on, c.m1cvm.note_on); break;
+  case poly_pressure: MIDI2_CALL_IF_VALID(m1cvm::poly_pressure, c.m1cvm.poly_pressure); break;
+  case cc: MIDI2_CALL_IF_VALID(m1cvm::control_change, c.m1cvm.control_change); break;
+  case program_change: MIDI2_CALL_IF_VALID(m1cvm::program_change, c.m1cvm.program_change); break;
+  case channel_pressure: MIDI2_CALL_IF_VALID(m1cvm::channel_pressure, c.m1cvm.channel_pressure); break;
+  case pitch_bend: MIDI2_CALL_IF_VALID(m1cvm::pitch_bend, c.m1cvm.pitch_bend); break;
   default: c.utility.unknown(c.context, span); break;
   }
 }
@@ -322,16 +337,16 @@ template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::data64_message() {
   constexpr auto size = ump_message_size(message_type::data64);
+  auto const span = std::span<std::uint32_t, size>{message_.data(), size};
   assert(pos_ == size);
 
   using enum mt::data64;
   auto& c = this->config();
-  auto const span = std::span<std::uint32_t, size>{message_.data(), size};
   switch (static_cast<mt::data64>((message_[0] >> 20) & 0x0F)) {
-  case sysex7_in_1: c.data64.sysex7_in_1(c.context, data64::sysex7_in_1{span}); break;
-  case sysex7_start: c.data64.sysex7_start(c.context, data64::sysex7_start{span}); break;
-  case sysex7_continue: c.data64.sysex7_continue(c.context, data64::sysex7_continue{span}); break;
-  case sysex7_end: c.data64.sysex7_end(c.context, data64::sysex7_end{span}); break;
+  case sysex7_in_1: MIDI2_CALL_IF_VALID(data64::sysex7_in_1, c.data64.sysex7_in_1); break;
+  case sysex7_start: MIDI2_CALL_IF_VALID(data64::sysex7_start, c.data64.sysex7_start); break;
+  case sysex7_continue: MIDI2_CALL_IF_VALID(data64::sysex7_continue, c.data64.sysex7_continue); break;
+  case sysex7_end: MIDI2_CALL_IF_VALID(data64::sysex7_end, c.data64.sysex7_end); break;
   default: c.utility.unknown(c.context, span); break;
   }
 }
@@ -342,63 +357,41 @@ void ump_dispatcher<Config>::data64_message() {
 template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::m2cvm_message() {
-  static_assert(message_size<message_type::m2cvm>() == 2);
-  auto const span = std::span<std::uint32_t, 2>{message_.data(), 2};
+  constexpr auto size = message_size<message_type::m2cvm>();
+  auto const span = std::span<std::uint32_t, size>{message_.data(), size};
+  assert(pos_ == size);
+
   using enum mt::m2cvm;
   auto& c = this->config();
   switch (static_cast<mt::m2cvm>((message_[0] >> 20) & 0xF)) {
     // 7.4.1 MIDI 2.0 Note Off Message
-  case note_off:
-    c.m2cvm.note_off(c.context, m2cvm::note_off{span});
-    break;
+  case note_off: MIDI2_CALL_IF_VALID(m2cvm::note_off, c.m2cvm.note_off); break;
     // 7.4.2 MIDI 2.0 Note On Message
-  case note_on:
-    c.m2cvm.note_on(c.context, m2cvm::note_on{span});
-    break;
+  case note_on: MIDI2_CALL_IF_VALID(m2cvm::note_on, c.m2cvm.note_on); break;
     // 7.4.3 MIDI 2.0 Poly Pressure Message
-  case poly_pressure:
-    c.m2cvm.poly_pressure(c.context, m2cvm::poly_pressure{span});
-    break;
+  case poly_pressure: MIDI2_CALL_IF_VALID(m2cvm::poly_pressure, c.m2cvm.poly_pressure); break;
     // 7.4.4 MIDI 2.0 Registered Per-Note Controller Message
-  case rpn_per_note:
-    c.m2cvm.rpn_per_note_controller(c.context, m2cvm::rpn_per_note_controller{span});
-    break;
+  case rpn_per_note: MIDI2_CALL_IF_VALID(m2cvm::rpn_per_note_controller, c.m2cvm.rpn_per_note_controller); break;
     // 7.4.4 MIDI 2.0 Assignable Per-Note Controller Message
-  case nrpn_per_note:
-    c.m2cvm.nrpn_per_note_controller(c.context, m2cvm::nrpn_per_note_controller{span});
-    break;
+  case nrpn_per_note: MIDI2_CALL_IF_VALID(m2cvm::nrpn_per_note_controller, c.m2cvm.nrpn_per_note_controller); break;
     // 7.4.5 MIDI 2.0 Per-Note Management Message
-  case per_note_manage:
-    c.m2cvm.per_note_management(c.context, m2cvm::per_note_management{span});
-    break;
+  case per_note_manage: MIDI2_CALL_IF_VALID(m2cvm::per_note_management, c.m2cvm.per_note_management); break;
     // 7.4.6 MIDI 2.0 Control Change Message
-  case cc:
-    c.m2cvm.control_change(c.context, m2cvm::control_change{span});
-    break;
+  case cc: MIDI2_CALL_IF_VALID(m2cvm::control_change, c.m2cvm.control_change); break;
     // 7.4.7 MIDI 2.0 Registered Controller (RPN) and Assignable Controller (NRPN) Message
-  case rpn: c.m2cvm.rpn_controller(c.context, m2cvm::rpn_controller{span}); break;
-  case nrpn:
-    c.m2cvm.nrpn_controller(c.context, m2cvm::nrpn_controller{span});
-    break;
+  case rpn: MIDI2_CALL_IF_VALID(m2cvm::rpn_controller, c.m2cvm.rpn_controller); break;
+  case nrpn: MIDI2_CALL_IF_VALID(m2cvm::nrpn_controller, c.m2cvm.nrpn_controller); break;
     // 7.4.8 MIDI 2.0 Relative Registered Controller (RPN) and Assignable Controller (NRPN) Message
-  case rpn_relative: c.m2cvm.rpn_relative_controller(c.context, m2cvm::rpn_relative_controller{span}); break;
-  case nrpn_relative:
-    c.m2cvm.nrpn_relative_controller(c.context, m2cvm::nrpn_relative_controller{span});
-    break;
+  case rpn_relative: MIDI2_CALL_IF_VALID(m2cvm::rpn_relative_controller, c.m2cvm.rpn_relative_controller); break;
+  case nrpn_relative: MIDI2_CALL_IF_VALID(m2cvm::nrpn_relative_controller, c.m2cvm.nrpn_relative_controller); break;
     // 7.4.9 MIDI 2.0 Program Change Message
-  case program_change:
-    c.m2cvm.program_change(c.context, m2cvm::program_change{span});
-    break;
+  case program_change: MIDI2_CALL_IF_VALID(m2cvm::program_change, c.m2cvm.program_change); break;
     // 7.4.10 MIDI 2.0 Channel Pressure Message
-  case channel_pressure:
-    c.m2cvm.channel_pressure(c.context, m2cvm::channel_pressure{span});
-    break;
+  case channel_pressure: MIDI2_CALL_IF_VALID(m2cvm::channel_pressure, c.m2cvm.channel_pressure); break;
     // 7.4.11 MIDI 2.0 Pitch Bend Message
-  case pitch_bend:
-    c.m2cvm.pitch_bend(c.context, m2cvm::pitch_bend{span});
-    break;
+  case pitch_bend: MIDI2_CALL_IF_VALID(m2cvm::pitch_bend, c.m2cvm.pitch_bend); break;
     // 7.4.12 MIDI 2.0 Per-Note Pitch Bend Message
-  case pitch_bend_per_note: c.m2cvm.per_note_pitch_bend(c.context, m2cvm::per_note_pitch_bend{span}); break;
+  case pitch_bend_per_note: MIDI2_CALL_IF_VALID(m2cvm::per_note_pitch_bend, c.m2cvm.per_note_pitch_bend); break;
   default: c.utility.unknown(c.context, std::span{message_.data(), 2}); break;
   }
 }
@@ -421,57 +414,37 @@ void ump_dispatcher<Config>::stream_message() {
   using stream::product_instance_id_notification;
   using stream::start_of_clip;
 
-  static_assert(ump_message_size(message_type::stream) == 4);
-  assert(pos_ >= ump_message_size(message_type::stream));
+  constexpr auto size = message_size<message_type::stream>();
+  auto const span = std::span<std::uint32_t, size>{message_.data(), size};
+  assert(pos_ == size);
+
   auto& c = this->config();
-  auto const span = std::span<std::uint32_t, 4>{message_.data(), 4};
+
   switch (static_cast<mt::stream>((message_[0] >> 16) & ((std::uint32_t{1} << 10) - 1U))) {
     // 7.1.1 Endpoint Discovery Message
-  case mt::stream::endpoint_discovery:
-    c.stream.endpoint_discovery(c.context, endpoint_discovery{span});
-    break;
+  case mt::stream::endpoint_discovery: MIDI2_CALL_IF_VALID(endpoint_discovery, c.stream.endpoint_discovery); break;
     // 7.1.2 Endpoint Info Notification Message
-  case mt::stream::endpoint_info_notification:
-    c.stream.endpoint_info_notification(c.context, endpoint_info_notification{span});
-    break;
+  case mt::stream::endpoint_info_notification: MIDI2_CALL_IF_VALID(endpoint_info_notification, c.stream.endpoint_info_notification); break;
     // 7.1.3 Device Identity Notification Message
-  case mt::stream::device_identity_notification:
-    c.stream.device_identity_notification(c.context, device_identity_notification{span});
-    break;
+  case mt::stream::device_identity_notification: MIDI2_CALL_IF_VALID(device_identity_notification, c.stream.device_identity_notification); break;
     // 7.1.4 Endpoint Name Notification
-  case mt::stream::endpoint_name_notification:
-    c.stream.endpoint_name_notification(c.context, endpoint_name_notification{span});
-    break;
+  case mt::stream::endpoint_name_notification: MIDI2_CALL_IF_VALID(endpoint_name_notification, c.stream.endpoint_name_notification); break;
     // 7.1.5 Product Instance Id Notification Message
-  case mt::stream::product_instance_id_notification:
-    c.stream.product_instance_id_notification(c.context, product_instance_id_notification{span});
-    break;
+  case mt::stream::product_instance_id_notification: MIDI2_CALL_IF_VALID(product_instance_id_notification, c.stream.product_instance_id_notification); break;
     // 7.1.6.2 Stream Configuration Request
-  case mt::stream::jr_configuration_request:
-    c.stream.jr_configuration_request(c.context, jr_configuration_request{span});
-    break;
+  case mt::stream::jr_configuration_request: MIDI2_CALL_IF_VALID(jr_configuration_request, c.stream.jr_configuration_request); break;
     // 7.1.6.3 Stream Configuration Notification Message
-  case mt::stream::jr_configuration_notification:
-    c.stream.jr_configuration_notification(c.context, jr_configuration_notification{span});
-    break;
+  case mt::stream::jr_configuration_notification: MIDI2_CALL_IF_VALID(jr_configuration_notification, c.stream.jr_configuration_notification); break;
     // 7.1.7 Function Block Discovery Message
-  case mt::stream::function_block_discovery:
-    c.stream.function_block_discovery(c.context, function_block_discovery{span});
-    break;
+  case mt::stream::function_block_discovery: MIDI2_CALL_IF_VALID(function_block_discovery, c.stream.function_block_discovery); break;
     // 7.1.8 Function Block Info Notification
-  case mt::stream::function_block_info_notification:
-    c.stream.function_block_info_notification(c.context, function_block_info_notification{span});
-    break;
+  case mt::stream::function_block_info_notification: MIDI2_CALL_IF_VALID(function_block_info_notification, c.stream.function_block_info_notification); break;
     // 7.1.9 Function Block Name Notification
-  case mt::stream::function_block_name_notification:
-    c.stream.function_block_name_notification(c.context, function_block_name_notification{span});
-    break;
+  case mt::stream::function_block_name_notification: MIDI2_CALL_IF_VALID(function_block_name_notification, c.stream.function_block_name_notification); break;
     // 7.1.10 Start of Clip Message
-  case mt::stream::start_of_clip:
-    c.stream.start_of_clip(c.context, start_of_clip{span});
-    break;
+  case mt::stream::start_of_clip: MIDI2_CALL_IF_VALID(start_of_clip, c.stream.start_of_clip); break;
     // 7.1.11 End of Clip Message
-  case mt::stream::end_of_clip: c.stream.end_of_clip(c.context, end_of_clip{span}); break;
+  case mt::stream::end_of_clip: MIDI2_CALL_IF_VALID(end_of_clip, c.stream.end_of_clip); break;
   default: c.utility.unknown(c.context, std::span{message_.data(), 4}); break;
   }
 }
@@ -481,19 +454,19 @@ void ump_dispatcher<Config>::stream_message() {
 template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::data128_message() {
-  static_assert(ump_message_size(message_type::stream) == 4);
-  assert(pos_ >= ump_message_size(message_type::stream));
+  constexpr auto size = message_size<message_type::stream>();
+  auto const span = std::span<std::uint32_t, size>{message_.data(), size};
+  assert(pos_ == size);
 
-  auto const span = std::span<std::uint32_t, 4>{message_.data(), 4};
   using enum mt::data128;
   auto& c = this->config();
   switch (static_cast<mt::data128>((message_[0] >> 20) & 0x0F)) {
-  case sysex8_in_1: c.data128.sysex8_in_1(c.context, data128::sysex8_in_1{span}); break;
-  case sysex8_start: c.data128.sysex8_start(c.context, data128::sysex8_start{span}); break;
-  case sysex8_continue: c.data128.sysex8_continue(c.context, data128::sysex8_continue{span}); break;
-  case sysex8_end: c.data128.sysex8_end(c.context, data128::sysex8_end{span}); break;
-  case mixed_data_set_header: c.data128.mds_header(c.context, data128::mds_header{span}); break;
-  case mixed_data_set_payload: c.data128.mds_payload(c.context, data128::mds_payload{span}); break;
+  case sysex8_in_1: MIDI2_CALL_IF_VALID(data128::sysex8_in_1, c.data128.sysex8_in_1); break;
+  case sysex8_start: MIDI2_CALL_IF_VALID(data128::sysex8_start, c.data128.sysex8_start); break;
+  case sysex8_continue: MIDI2_CALL_IF_VALID(data128::sysex8_continue, c.data128.sysex8_continue); break;
+  case sysex8_end: MIDI2_CALL_IF_VALID(data128::sysex8_end, c.data128.sysex8_end); break;
+  case mixed_data_set_header: MIDI2_CALL_IF_VALID(data128::mds_header, c.data128.mds_header); break;
+  case mixed_data_set_payload: MIDI2_CALL_IF_VALID(data128::mds_payload, c.data128.mds_payload); break;
   default: c.utility.unknown(c.context, span); break;
   }
 }
@@ -503,43 +476,37 @@ void ump_dispatcher<Config>::data128_message() {
 template <typename Config>
   requires ump_dispatcher_config<std::unwrap_reference_t<Config>>
 void ump_dispatcher<Config>::flex_data_message() {
-  static_assert(ump_message_size(message_type::stream) == 4);
-  assert(pos_ >= ump_message_size(message_type::stream));
+  constexpr auto size = message_size<message_type::flex_data>();
+  auto const span = std::span<std::uint32_t, size>{message_.data(), size};
+  assert(pos_ == size);
 
-  auto const span = std::span<std::uint32_t, 4>{message_.data(), 4};
   auto const status_bank = (message_[0] >> 8) & 0xFF;
   auto& c = this->config();
   // Status banks 0x01 (Metadata Text) and 0x02 (Performance Text Events) use the Text Messages Common Format. Banks
   // 0x03-0xFF are reserved (M2-104 section 7.5.1, table 11).
   if (status_bank == 1 || status_bank == 2) {
-    c.flex.text(c.context, flex_data::text_common{span});
+    MIDI2_CALL_IF_VALID(flex_data::text_common, c.flex.text);
   } else if (status_bank == 0) {
     using enum mt::flex_data;
-    switch (auto const status = static_cast<mt::flex_data>(message_[0] & 0xFF); status) {
+    switch (static_cast<mt::flex_data>(message_[0] & 0xFF)) {
       // 7.5.3 Set Tempo Message
-    case set_tempo:
-      c.flex.set_tempo(c.context, flex_data::set_tempo{span});
-      break;
+    case set_tempo: MIDI2_CALL_IF_VALID(flex_data::set_tempo, c.flex.set_tempo); break;
       // 7.5.4 Set Time Signature Message
-    case set_time_signature:
-      c.flex.set_time_signature(c.context, flex_data::set_time_signature{span});
-      break;
+    case set_time_signature: MIDI2_CALL_IF_VALID(flex_data::set_time_signature, c.flex.set_time_signature); break;
       // 7.5.5 Set Metronome Message
-    case set_metronome:
-      c.flex.set_metronome(c.context, flex_data::set_metronome{span});
-      break;
+    case set_metronome: MIDI2_CALL_IF_VALID(flex_data::set_metronome, c.flex.set_metronome); break;
       // 7.5.7 Set Key Signature Message
-    case set_key_signature:
-      c.flex.set_key_signature(c.context, flex_data::set_key_signature{span});
-      break;
+    case set_key_signature: MIDI2_CALL_IF_VALID(flex_data::set_key_signature, c.flex.set_key_signature); break;
       // 7.5.8 Set Chord Name Message
-    case set_chord_name: c.flex.set_chord_name(c.context, flex_data::set_chord_name{span}); break;
+    case set_chord_name: MIDI2_CALL_IF_VALID(flex_data::set_chord_name, c.flex.set_chord_name); break;
     default: c.utility.unknown(c.context, span); break;
     }
   } else {
     c.utility.unknown(c.context, span);
   }
 }
+
+#undef MIDI2_CALL_IF_VALID
 
 /// \brief Creates a ump_dispatcher which uses std::function<> for all of the message handlers.
 ///

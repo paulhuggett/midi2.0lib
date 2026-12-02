@@ -12,6 +12,8 @@ UMP messages
      template <ump_message T, std::invocable<std::uint32_t> Function>
      constexpr std::invoke_result_t<Function, std::uint32_t> apply(T const& message, Function function);
      template <ump_message T> constexpr bool check(T const& message);
+     template <ump_message T>
+     constexpr bool check(std::span<std::uint32_t const, std::tuple_size_v<T>> words);
 
      template <message_type> struct message_size;
      template <typename T> struct max_size;
@@ -93,18 +95,42 @@ as a nested ``adt::bit_range<Index, Bits>`` type, for example ``word0::channel``
 ``word1::velocity``, and has:
 
 * a default constructor. For ``word0``, it sets the ``mt`` and ``status`` fields to the
-  values that identify the message, and every other field to 0. The exceptions are
-  ``set_tempo``, ``set_time_signature``, and ``set_metronome``, whose ``address`` field is
-  set to 1 (group), because M2-104 doesn't allow them to be sent to a channel. Every other
-  word is 0.
+  values that identify the message, and every other field to 0. Every other word is 0.
+  The exceptions are fields for which M2-104 doesn't allow 0, or allows only one value:
+
+  * the ``address`` field of ``set_tempo``, ``set_time_signature``, and
+    ``set_metronome`` is 1 (group), because they can't be sent to a channel;
+  * the ``number_of_bytes`` field of the SysEx8 messages is 1, the stream ID alone;
+  * the ``ticks_pqn`` field of ``delta_clockstamp_tpqn`` is 1;
+  * the ``num_spanned`` field of ``function_block_info_notification`` is 1.
+
 * an ``explicit`` constructor that takes the word's value as a ``std::uint32_t``.
 * ``explicit operator std::uint32_t()``, which returns the word's value.
 * ``bool check() const noexcept``, which returns ``true`` if the fields that identify the
-  message hold the expected values. For ``set_tempo``, ``set_time_signature``,
-  ``set_metronome``, ``set_key_signature``, and ``set_chord_name``, these include the
-  ``status_bank`` and ``form`` fields, which must be 0, and the ``address`` field, which
-  must be 1 for the first three and 0 or 1 for the others. For a word other than
-  ``word0``, ``check()`` usually returns ``true``.
+  message hold the expected values and the word's other fields hold values that M2-104
+  permits. It doesn't check reserved bits, which a receiver must ignore, or reserved
+  values that a later version of M2-104 might define, such as a Note On's
+  ``attribute_type``. The fields it checks are:
+
+  * for ``set_tempo``, ``set_time_signature``, ``set_metronome``,
+    ``set_key_signature``, and ``set_chord_name``: the ``status_bank`` and ``form``
+    fields must be 0, and the ``address`` field must be 1 for the first three and 0 or 1
+    for the others;
+  * for ``text_common``: the ``address`` field must be 0 or 1;
+  * for ``set_key_signature`` and ``set_chord_name``: the notes, sharps and flats, and
+    chord types must be valid;
+  * for the SysEx7 messages: ``number_of_bytes`` must be 0 to 6;
+  * for the SysEx8 messages: ``number_of_bytes`` must be 1 to 14, or 15 in
+    ``sysex8_end``, which aborts the message;
+  * for ``delta_clockstamp_tpqn``: ``ticks_pqn`` must not be 0;
+  * for the UMP Stream messages that are always complete in one UMP (all except
+    ``endpoint_name_notification``, ``product_instance_id_notification``, and
+    ``function_block_name_notification``): ``format`` must be 0;
+  * for the Function Block messages: ``block_num`` must be 0 to 31
+    (``stream::max_function_block``), or, in ``function_block_discovery``, 0xFF
+    (``stream::all_function_blocks``);
+  * for ``function_block_info_notification``: ``first_group`` must be 0 to 15 and
+    ``num_spanned`` must be 1 to 16.
 
 Construction and comparison
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -115,7 +141,8 @@ Construction and comparison
 
 ``constexpr explicit note_on(std::span<std::uint32_t, 2> m) noexcept``
    Constructs a message from its words. The span's extent is the number of words in the
-   message. When assertions are enabled, ``word0`` must identify the message.
+   message. When assertions are enabled, ``check()`` must return ``true`` for every word.
+   For words received from another device, call ``check<note_on>(words)`` first.
 
 ``friend constexpr bool operator==(note_on const&, note_on const&) noexcept``
    Returns ``true`` if every word of the two messages is equal.
@@ -230,6 +257,13 @@ Functions
    *Requires:* ``T`` satisfies ``ump_message``.
 
    Returns ``true`` if ``check()`` returns ``true`` for every word of ``message``.
+
+``check<T>(std::span<std::uint32_t const, std::tuple_size_v<T>> words)``
+   *Requires:* ``T`` satisfies ``ump_message``.
+
+   Returns ``true`` if ``check()`` returns ``true`` for every word of ``words``, each
+   treated as the corresponding word of a ``T``. Use it to check words before you
+   construct a message from them.
 
 ``mcm_scale``
 -------------

@@ -409,6 +409,154 @@ TEST(UMPTypesFlexDataSetChordName, StatusBankOtherThanZeroIsInvalid) {
   EXPECT_FALSE(midi2::ump::check(message));
 }
 
+// M2-104-UM sections 7.5.1 and 7.5.9: a text message may be sent to a channel (address 0) or a group (address 1).
+// Addresses 2 and 3 are reserved. Every format is valid, because a text message may span several UMPs.
+TEST(UMPTypesFlexDataText, ChannelAndGroupAddressesAreValid) {
+  EXPECT_TRUE(midi2::ump::check(midi2::ump::flex_data::text_common{}.status_bank(1).address(0)));
+  EXPECT_TRUE(midi2::ump::check(midi2::ump::flex_data::text_common{}.status_bank(1).address(1)));
+}
+TEST(UMPTypesFlexDataText, ReservedAddressIsInvalid) {
+  EXPECT_FALSE(midi2::ump::check(midi2::ump::flex_data::text_common{}.status_bank(1).address(2)));
+  EXPECT_FALSE(midi2::ump::check(midi2::ump::flex_data::text_common{}.status_bank(2).address(3)));
+}
+TEST(UMPTypesFlexDataText, EveryFormatIsValid) {
+  using midi2::ump::flex_data::text_common;
+  constexpr auto message = text_common{}.status_bank(1);
+  EXPECT_TRUE(midi2::ump::check(text_common{message}.form(0)));
+  EXPECT_TRUE(midi2::ump::check(text_common{message}.form(1)));
+  EXPECT_TRUE(midi2::ump::check(text_common{message}.form(2)));
+  EXPECT_TRUE(midi2::ump::check(text_common{message}.form(3)));
+}
+
+// M2-104-UM section 7.7: a SysEx7 UMP holds 0 to 6 bytes.
+TEST(UMPTypesData64Sysex7, NumberOfBytes) {
+  using midi2::ump::data64::sysex7_in_1;
+  EXPECT_TRUE(midi2::ump::check(sysex7_in_1{}));
+  EXPECT_TRUE(midi2::ump::check(sysex7_in_1{}.number_of_bytes(6)));
+  EXPECT_FALSE(midi2::ump::check(sysex7_in_1{}.number_of_bytes(7)));
+  EXPECT_FALSE(midi2::ump::check(sysex7_in_1{}.number_of_bytes(15)));
+}
+// M2-104-UM sections 7.8 and 7.8.1: a SysEx8 UMP holds 1 to 14 bytes, including the stream ID. 0xF aborts a message
+// in an End UMP.
+TEST(UMPTypesData128Sysex8, DefaultIsValid) {
+  EXPECT_EQ(midi2::ump::data128::sysex8_in_1{}.number_of_bytes(), 1U);
+  EXPECT_TRUE(midi2::ump::check(midi2::ump::data128::sysex8_in_1{}));
+  EXPECT_TRUE(midi2::ump::check(midi2::ump::data128::sysex8_start{}));
+  EXPECT_TRUE(midi2::ump::check(midi2::ump::data128::sysex8_continue{}));
+  EXPECT_TRUE(midi2::ump::check(midi2::ump::data128::sysex8_end{}));
+}
+TEST(UMPTypesData128Sysex8, NumberOfBytes) {
+  using midi2::ump::data128::sysex8_in_1;
+  EXPECT_FALSE(midi2::ump::check(sysex8_in_1{}.number_of_bytes(0)));
+  EXPECT_TRUE(midi2::ump::check(sysex8_in_1{}.number_of_bytes(14)));
+  EXPECT_FALSE(midi2::ump::check(sysex8_in_1{}.number_of_bytes(15)));
+  EXPECT_TRUE(midi2::ump::check(midi2::ump::data128::sysex8_end{}.number_of_bytes(15)));
+}
+// M2-104-UM section 7.9.1: a final chunk numbered 0 ends a Mixed Data Set whose data may not be valid.
+TEST(UMPTypesData128MdsHeader, ChunkNumber) {
+  using midi2::ump::data128::mds_header;
+  EXPECT_EQ(mds_header{}.chunk_num(), 0U);
+  EXPECT_TRUE(midi2::ump::check(mds_header{}));
+  EXPECT_TRUE(midi2::ump::check(mds_header{}.chunks_in_mds(3).chunk_num(1)));
+  EXPECT_TRUE(midi2::ump::check(mds_header{}.chunks_in_mds(3).chunk_num(0)));
+}
+// M2-104-UM section 7.2.3.1: the number of ticks per quarter note is 1-65535; 0 is reserved.
+TEST(UMPTypesUtilityDeltaClockstampTpqn, TicksPerQuarterNote) {
+  using midi2::ump::utility::delta_clockstamp_tpqn;
+  EXPECT_EQ(delta_clockstamp_tpqn{}.ticks_pqn(), 1U);
+  EXPECT_TRUE(midi2::ump::check(delta_clockstamp_tpqn{}));
+  EXPECT_TRUE(midi2::ump::check(delta_clockstamp_tpqn{}.ticks_pqn(0xFFFF)));
+  EXPECT_FALSE(midi2::ump::check(delta_clockstamp_tpqn{}.ticks_pqn(0)));
+}
+// M2-104-UM section 7.1: these UMP Stream messages are always complete in one UMP, so their format must be 0.
+TEST(UMPTypesStream, SinglePacketFormat) {
+  using midi2::ump::stream::device_identity_notification;
+  using midi2::ump::stream::end_of_clip;
+  using midi2::ump::stream::endpoint_discovery;
+  using midi2::ump::stream::endpoint_info_notification;
+  using midi2::ump::stream::function_block_discovery;
+  using midi2::ump::stream::function_block_info_notification;
+  using midi2::ump::stream::jr_configuration_notification;
+  using midi2::ump::stream::jr_configuration_request;
+  using midi2::ump::stream::start_of_clip;
+  EXPECT_TRUE(midi2::ump::check(endpoint_discovery{}));
+  EXPECT_FALSE(midi2::ump::check(endpoint_discovery{}.format(1)));
+  EXPECT_FALSE(midi2::ump::check(endpoint_info_notification{}.format(2)));
+  EXPECT_FALSE(midi2::ump::check(device_identity_notification{}.format(3)));
+  EXPECT_FALSE(midi2::ump::check(jr_configuration_request{}.format(1)));
+  EXPECT_FALSE(midi2::ump::check(jr_configuration_notification{}.format(1)));
+  EXPECT_FALSE(midi2::ump::check(function_block_discovery{}.format(1)));
+  EXPECT_FALSE(midi2::ump::check(function_block_info_notification{}.format(1)));
+  EXPECT_FALSE(midi2::ump::check(start_of_clip{}.format(1)));
+  EXPECT_FALSE(midi2::ump::check(end_of_clip{}.format(1)));
+}
+// M2-104-UM section 7.1: names may span several UMPs, so every format is valid.
+TEST(UMPTypesStream, MultiPacketFormat) {
+  using midi2::ump::stream::endpoint_name_notification;
+  using midi2::ump::stream::function_block_name_notification;
+  using midi2::ump::stream::product_instance_id_notification;
+  EXPECT_TRUE(midi2::ump::check(endpoint_name_notification{}.format(3)));
+  EXPECT_TRUE(midi2::ump::check(product_instance_id_notification{}.format(3)));
+  EXPECT_TRUE(midi2::ump::check(function_block_name_notification{}.format(3)));
+}
+// M2-104-UM sections 7.1.7-7.1.9: function blocks are numbered 0-31. 0xFF requests every function block.
+TEST(UMPTypesStream, FunctionBlockNumber) {
+  using midi2::ump::stream::all_function_blocks;
+  using midi2::ump::stream::function_block_discovery;
+  using midi2::ump::stream::function_block_info_notification;
+  using midi2::ump::stream::function_block_name_notification;
+  using midi2::ump::stream::max_function_block;
+  EXPECT_TRUE(midi2::ump::check(function_block_discovery{}.block_num(max_function_block)));
+  EXPECT_TRUE(midi2::ump::check(function_block_discovery{}.block_num(all_function_blocks)));
+  EXPECT_FALSE(midi2::ump::check(function_block_discovery{}.block_num(0x20)));
+  EXPECT_TRUE(midi2::ump::check(function_block_info_notification{}.block_num(max_function_block)));
+  EXPECT_FALSE(midi2::ump::check(function_block_info_notification{}.block_num(0x20)));
+  EXPECT_TRUE(midi2::ump::check(function_block_name_notification{}.block_num(max_function_block)));
+  EXPECT_FALSE(midi2::ump::check(function_block_name_notification{}.block_num(0x20)));
+}
+// M2-104-UM section 7.1.8: the first group is 0x0-0xF and the number of groups spanned is 1-16.
+TEST(UMPTypesStream, FunctionBlockInfoGroups) {
+  using midi2::ump::stream::function_block_info_notification;
+  EXPECT_EQ(function_block_info_notification{}.num_spanned(), 1U);
+  EXPECT_TRUE(midi2::ump::check(function_block_info_notification{}));
+  EXPECT_TRUE(midi2::ump::check(function_block_info_notification{}.first_group(0xF)));
+  EXPECT_FALSE(midi2::ump::check(function_block_info_notification{}.first_group(0x10)));
+  EXPECT_TRUE(midi2::ump::check(function_block_info_notification{}.num_spanned(16)));
+  EXPECT_FALSE(midi2::ump::check(function_block_info_notification{}.num_spanned(0)));
+  EXPECT_FALSE(midi2::ump::check(function_block_info_notification{}.num_spanned(17)));
+}
+
+// ump::check() can check the raw words of a message before the message is constructed from them.
+TEST(UMPTypesCheckWords, ValidWords) {
+  using midi2::ump::flex_data::set_key_signature;
+  // Set Key Signature to channel 1: one sharp, tonic note E.
+  static constexpr auto words = std::array{std::uint32_t{0xD0000005}, std::uint32_t{0x15000000}, 0U, 0U};
+  static_assert(midi2::ump::check<set_key_signature>(words));
+  EXPECT_TRUE(midi2::ump::check<set_key_signature>(words));
+}
+TEST(UMPTypesCheckWords, InvalidFirstWord) {
+  using midi2::ump::flex_data::set_key_signature;
+  // Address 2 is reserved.
+  static constexpr auto words = std::array{std::uint32_t{0xD0200005}, std::uint32_t{0x15000000}, 0U, 0U};
+  static_assert(!midi2::ump::check<set_key_signature>(words));
+  EXPECT_FALSE(midi2::ump::check<set_key_signature>(words));
+}
+TEST(UMPTypesCheckWords, InvalidSecondWord) {
+  using midi2::ump::flex_data::set_key_signature;
+  // A tonic note of 0xF (-1 as a 4-bit two's complement value) is not a valid note.
+  static constexpr auto words = std::array{std::uint32_t{0xD0000005}, std::uint32_t{0x1F000000}, 0U, 0U};
+  static_assert(!midi2::ump::check<set_key_signature>(words));
+  EXPECT_FALSE(midi2::ump::check<set_key_signature>(words));
+}
+TEST(UMPTypesCheckWords, InvalidFourthWord) {
+  using midi2::ump::flex_data::set_chord_name;
+  // Set Chord Name to channel 1 with chord tonic E, but a bass note of 0xF, which is not a valid note.
+  static constexpr auto words =
+      std::array{std::uint32_t{0xD0000006}, std::uint32_t{0x05000000}, 0U, std::uint32_t{0x0F000000}};
+  static_assert(!midi2::ump::check<set_chord_name>(words));
+  EXPECT_FALSE(midi2::ump::check<set_chord_name>(words));
+}
+
 // M2-104-UM section 7.5.7: a key signature has up to 7 sharps or 7 flats; -8 means unknown or non-standard.
 TEST(UMPTypesFlexDataSetKeySignature, AllSharpsFlatsValuesAreValid) {
   using midi2::ump::flex_data::note;
