@@ -127,7 +127,9 @@ Translation:
   the rest of that message is discarded. System Real Time messages don't end it.
   A group filter that selects a single group avoids both.
 * Every other message is discarded. That includes MIDI 2.0 Channel Voice messages: pass
-  them to a :cpp:class:`midi2::ump::to_midi1` first.
+  them to a :cpp:class:`midi2::ump::to_midi1` first. A System, MIDI 1.0 Channel Voice, or
+  SysEx7 message whose words fail ``check()``, such as a SysEx7 packet with more than six
+  bytes, is discarded too.
 
 For each word of input there are at most nine bytes of output.
 

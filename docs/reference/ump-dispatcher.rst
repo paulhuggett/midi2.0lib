@@ -53,7 +53,7 @@ Member types
    ``std::uint32_t``.
 
 ``config_type``
-   ``Config`` with any ``std::reference_wrapper`` removed.
+   ``Config`` with any ``std::reference_wrapper<>`` and reference removed.
 
 Construction
 ^^^^^^^^^^^^

@@ -238,6 +238,11 @@ classes also behave as containers of fixed capacity:
    are set to 0. They return ``*this``. When assertions are enabled, an initializer list
    must not hold more than ``max_size()`` values.
 
+In ``stream::endpoint_name_notification`` and ``stream::function_block_name_notification``,
+these ``data`` functions are named ``name``, and in
+``stream::product_instance_id_notification`` they are named ``pid``. They take the same
+arguments and behave in the same way.
+
 ``midi2::ump::max_size<T>::value`` (and ``max_size_v<T>``) is ``T{}.max_size()`` for
 these types, as a constant expression. For other types, ``max_size<T>`` has no
 ``value`` member.

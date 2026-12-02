@@ -216,6 +216,5 @@ the reference.
   handlers reject every MUID, so install your own.
 * The ``group`` and ``channel`` fields of UMP messages are numbered from 0, as they are
   on the wire. MIDI 1.0 "channel 1" is channel 0.
-* :cpp:class:`midi2::ump::to_midi1` can't be copied or moved, and
-  :cpp:class:`midi2::bytestream::to_bytestream` and :cpp:class:`midi2::ump::ump_to_midi2`
-  can't be assigned. See :ref:`reference/library:copying translators`.
+* Translators can't be assigned, and :cpp:class:`midi2::ump::to_midi1` can't be copied
+  or moved either. See :ref:`reference/library:copying translators`.

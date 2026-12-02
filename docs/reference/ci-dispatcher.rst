@@ -60,7 +60,7 @@ Member types and constants
    ``std::byte``.
 
 ``config_type``
-   ``Config`` with any ``std::reference_wrapper`` removed.
+   ``Config`` with any ``std::reference_wrapper<>`` and reference removed.
 
 ``static constexpr bool pe_stream``
    ``true`` if ``config_type`` satisfies ``ci_dispatcher_stream_config``.

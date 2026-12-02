@@ -72,8 +72,8 @@ Translation:
 * Every other Control Change becomes a MIDI 2.0 Control Change with its value scaled to
   32 bits. Reset All Controllers (Control Change 121) also deselects the parameter
   number.
-* A NOOP, and a message with a reserved message type or status, is discarded. Every
-  other message is passed through unchanged.
+* A NOOP, a message with a reserved message type or status, and a message whose words
+  fail ``check()`` are discarded. Every other message is passed through unchanged.
 
 ``to_midi1``
 ------------
@@ -114,8 +114,9 @@ Translation:
   all. The next Registered or Assignable Controller then sends its parameter number.
 * The MIDI 2.0 messages that have no MIDI 1.0 equivalent are discarded: the per-note
   controllers, the relative controllers, Per-Note Management, and Per-Note Pitch Bend.
-* A NOOP, and a message with a reserved message type or status, is discarded. Every
-  other message is passed through unchanged. That includes Utility, SysEx8, Mixed Data
+* A NOOP, a message with a reserved message type or status, and a message whose words
+  fail ``check()`` are discarded. Every other message is passed through unchanged. That
+  includes Utility, SysEx8, Mixed Data
   Set, Flex Data, and UMP Stream messages, which a MIDI 1.0 Protocol UMP endpoint may
   also use (M2-104 section 3.2.1.2).
 
