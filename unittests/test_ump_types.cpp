@@ -557,6 +557,50 @@ TEST(UMPTypesCheckWords, InvalidFourthWord) {
   EXPECT_FALSE(midi2::ump::check<set_chord_name>(words));
 }
 
+/// Replaces word \p I of \p message with \p value using the non-const overload of get<>().
+/// \tparam I  The index of the word to be replaced.
+/// \tparam Message  The type of the UMP message.
+/// \param message  The message whose word is to be replaced.
+/// \param value  The new value of word \p I.
+/// \returns The modified message.
+template <std::size_t I, typename Message> constexpr Message set_word(Message message, std::uint32_t const value) {
+  get<I>(message) = std::tuple_element_t<I, Message>{value};
+  return message;
+}
+
+// get<>() can be used in constant expressions. Each message namespace has its own get<>() functions.
+static_assert(std::uint32_t{get<0>(midi2::ump::utility::delta_clockstamp_tpqn{}.ticks_pqn(96))} == 0x00300060U);
+static_assert(std::uint32_t{get<0>(midi2::ump::system::song_select{}.song(0x12))} == 0x10F31200U);
+static_assert(std::uint32_t{get<0>(midi2::ump::m1cvm::note_on{}.velocity(0x40))} == 0x20900040U);
+static_assert(std::uint32_t{get<0>(midi2::ump::data64::sysex7_in_1{}.number_of_bytes(6))} == 0x30060000U);
+static_assert(std::uint32_t{get<1>(midi2::ump::m2cvm::note_on{}.velocity(0xFFFF))} == 0xFFFF0000U);
+static_assert(std::uint32_t{get<1>(midi2::ump::stream::endpoint_discovery{}.filter(0x1F))} == 0x0000001FU);
+static_assert(std::uint32_t{get<1>(midi2::ump::flex_data::set_tempo{}.value1(0x02FAF080))} == 0x02FAF080U);
+static_assert(std::uint32_t{get<1>(midi2::ump::data128::mds_header{}.chunk_num(1))} == 0x00000001U);
+static_assert(std::uint32_t{get<0>(midi2::ump::data128::sysex8_in_1{}.stream_id(0x12))} == 0x50011200U);
+
+static_assert(set_word<0>(midi2::ump::utility::delta_clockstamp_tpqn{}, 0x00300060U).ticks_pqn() == 96U);
+static_assert(set_word<0>(midi2::ump::system::song_select{}, 0x10F31200U).song() == 0x12U);
+static_assert(set_word<0>(midi2::ump::m1cvm::note_on{}, 0x20900040U).velocity() == 0x40U);
+static_assert(set_word<0>(midi2::ump::data64::sysex7_in_1{}, 0x30060000U).number_of_bytes() == 6U);
+static_assert(set_word<1>(midi2::ump::m2cvm::note_on{}, 0xFFFF0000U).velocity() == 0xFFFFU);
+static_assert(set_word<1>(midi2::ump::stream::endpoint_discovery{}, 0x0000001FU).filter() == 0x1FU);
+static_assert(set_word<1>(midi2::ump::flex_data::set_tempo{}, 0x02FAF080U).value1() == 0x02FAF080U);
+static_assert(set_word<1>(midi2::ump::data128::mds_header{}, 0x00000001U).chunk_num() == 1U);
+static_assert(set_word<0>(midi2::ump::data128::sysex8_in_1{}, 0x50011200U).stream_id() == 0x12U);
+
+static_assert([] {
+  auto const [w0, w1] = midi2::ump::m2cvm::note_on{}.velocity(0xFFFF);
+  return std::uint32_t{w1};
+}() == 0xFFFF0000U);
+
+static_assert(midi2::ump::check(midi2::ump::m2cvm::note_on{}));
+static_assert(!midi2::ump::check(midi2::ump::data64::sysex7_in_1{}.number_of_bytes(7)));
+
+// apply() calls the function for each word until it returns true.
+static_assert(midi2::ump::apply(midi2::ump::m2cvm::note_on{}.velocity(0xFFFF),
+                                [](std::uint32_t const w) { return w == 0xFFFF0000U; }));
+
 // M2-104-UM section 7.5.7: a key signature has up to 7 sharps or 7 flats; -8 means unknown or non-standard.
 TEST(UMPTypesFlexDataSetKeySignature, AllSharpsFlatsValuesAreValid) {
   using midi2::ump::flex_data::note;
