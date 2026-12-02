@@ -9,5 +9,5 @@ path = [
   "include/midi2/icubaby.hpp",
   "mainpage.md",
 ]
-SPDX-FileCopyrightText = "2025 Paul Bowen-Huggett"
+SPDX-FileCopyrightText = "2026 Paul Bowen-Huggett"
 SPDX-License-Identifier = "MIT"
