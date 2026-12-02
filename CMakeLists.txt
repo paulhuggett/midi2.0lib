@@ -38,7 +38,7 @@ FetchContent_Declare(
 FetchContent_Declare(
   icubaby
   GIT_REPOSITORY https://github.com/paulhuggett/icubaby.git
-  GIT_TAG HEAD
+  GIT_TAG v1.5
 )
 if(MIDI2_FUZZTEST)
   # If we're fuzz testing, stop icubaby from dragging in Google Test.
