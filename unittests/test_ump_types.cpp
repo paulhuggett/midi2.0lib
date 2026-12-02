@@ -420,11 +420,12 @@ TEST(UMPTypesFlexDataText, ReservedAddressIsInvalid) {
   EXPECT_FALSE(midi2::ump::check(midi2::ump::flex_data::text_common{}.status_bank(2).address(3)));
 }
 TEST(UMPTypesFlexDataText, EveryFormatIsValid) {
-  constexpr auto message = midi2::ump::flex_data::text_common{}.status_bank(1);
-  EXPECT_TRUE(midi2::ump::check(auto{message}.form(0)));
-  EXPECT_TRUE(midi2::ump::check(auto{message}.form(1)));
-  EXPECT_TRUE(midi2::ump::check(auto{message}.form(2)));
-  EXPECT_TRUE(midi2::ump::check(auto{message}.form(3)));
+  using midi2::ump::flex_data::text_common;
+  constexpr auto message = text_common{}.status_bank(1);
+  EXPECT_TRUE(midi2::ump::check(text_common{message}.form(0)));
+  EXPECT_TRUE(midi2::ump::check(text_common{message}.form(1)));
+  EXPECT_TRUE(midi2::ump::check(text_common{message}.form(2)));
+  EXPECT_TRUE(midi2::ump::check(text_common{message}.form(3)));
 }
 
 // M2-104-UM section 7.7: a SysEx7 UMP holds 0 to 6 bytes.
