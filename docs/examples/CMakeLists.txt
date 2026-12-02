@@ -1,4 +1,4 @@
-#===-- docs/examples/CMakeLists.txt ------------------------------------------*- C++ -*-===//
+#===-- docs/examples/CMakeLists.txt ----------------------------------*- mode: cmake -*-===//
 #
 # midi2 library under the MIT license.
 # See https://github.com/paulhuggett/AM_MIDI2.0Lib/blob/main/LICENSE for license information.
@@ -22,6 +22,7 @@ set(midi2_doc_examples
   howto_protocol
   howto_scale
   howto_sysex7
+  howto_sysex7_writer
   howto_ump_to_bytestream
   howto_usbm1
   tutorial_1_messages

@@ -1,4 +1,4 @@
-#===-- CMakeLists ------------------------------------------------------------*- C++ -*-===//
+#===-- CMakeLists ----------------------------------------------------*- mode: cmake -*-===//
 #
 # midi2 library under the MIT license.
 # See https://github.com/paulhuggett/AM_MIDI2.0Lib/blob/main/LICENSE for license information.
@@ -23,6 +23,7 @@ add_executable (m2unittests
   test_ump_bytestream_round_trip.cpp
   test_ump_dispatcher.cpp
   test_ump_dispatcher_backend.cpp
+  test_ump_sysex_writer.cpp
   test_ump_to_bytestream.cpp
   test_ump_to_midi1.cpp
   test_ump_to_midi2.cpp

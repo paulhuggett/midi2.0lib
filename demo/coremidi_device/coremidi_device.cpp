@@ -42,6 +42,7 @@
 #include <midi2/ci/ci_dispatcher.hpp>
 #include <midi2/ci/ci_types.hpp>
 #include <midi2/ump/ump_dispatcher.hpp>
+#include <midi2/ump/ump_sysex_writer.hpp>
 #include <midi2/ump/ump_types.hpp>
 
 // peejay JSON parser
@@ -153,18 +154,6 @@ std::span<std::byte const> sysex7_data(Sysex7 const& message, std::array<std::by
   out = std::array{std::byte{message.data0()}, std::byte{message.data1()}, std::byte{message.data2()},
                    std::byte{message.data3()}, std::byte{message.data4()}, std::byte{message.data5()}};
   return std::span{out}.first(std::min(std::size_t{message.number_of_bytes()}, out.size()));
-}
-
-/// Creates a SysEx7 message which carries up to six bytes of data.
-///
-/// \tparam Sysex7  One of the midi2::ump::data64 SysEx7 message types.
-/// \param group  The UMP group on which the message is sent.
-/// \param data  The data bytes carried by the message: at most six.
-/// \returns  The SysEx7 message.
-template <midi2::ump::data64::sysex7_message Sysex7>
-Sysex7 make_sysex7(std::uint8_t const group, std::span<std::byte const> const data) {
-  return Sysex7{}.group(group).data(
-      data | std::views::transform([](std::byte const b) { return std::to_integer<std::uint8_t>(b); }));
 }
 
 /// Finds the value of the "resource" member of a Property Exchange request header such as {"resource":"DeviceInfo"}.
@@ -310,7 +299,6 @@ private:
     });
     this->send_words(std::span{words}.first(size));
   }
-  void send_sysex7(std::uint8_t group, std::span<std::byte const> data) const;
   /// Sends a MIDI-CI reply to the device that sent a request.
   /// \tparam Message  One of the midi2::ci message types.
   /// \param request  The header of the request being answered.
@@ -340,22 +328,30 @@ private:
         },
         message);
   }
-  /// Sends a MIDI-CI message.
+  /// Sends a MIDI-CI message as a series of UMP System Exclusive (7-Bit) messages on the function block's group. The
+  /// message is sent as it is created: it is not held in a buffer.
   /// \tparam Message  One of the midi2::ci message types.
   /// \param header  The header of the message.
   /// \param message  The body of the message.
   template <midi2::ci::ci_message Message> void send_ci(midi2::ci::header const& header, Message const& message) const {
-    std::array<std::byte, max_sysex_size> buffer{};
-    auto const [last, success] = midi2::ci::create_message(buffer.begin(), buffer.end(), header, message);
-    if (!success) {
-      std::cerr << "MIDI-CI reply is too large\n";
+    std::vector<std::byte> sent;  // A copy of the bytes that were sent, kept only for the debug output.
+    auto const sender = [this, &sent](auto const& sysex7) {
+      if (debug_) {
+        for (std::uint8_t const b : sysex7) {
+          sent.push_back(std::byte{b});
+        }
+      }
+      this->send(sysex7);
+    };
+    midi2::ump::sysex7_writer writer{function_block_group, sender};
+    if (!midi2::ci::create_message(writer.out(), midi2::ci::trivial_sentinel{}, header, message).success) {
+      std::cerr << "MIDI-CI message is not defined for this version\n";
       return;
     }
-    auto const bytes = std::span<std::byte const>{buffer.begin(), last};
+    writer.flush();
     if (debug_) {
-      std::cout << std::format("-> SysEx ({} bytes): {}\n", bytes.size(), hex_bytes(bytes, "   "));
+      std::cout << std::format("-> SysEx ({} bytes): {}\n", sent.size(), hex_bytes(sent, "   "));
     }
-    this->send_sysex7(function_block_group, bytes);
   }
 
   // UMP Stream
@@ -513,22 +509,6 @@ void device::send_words(std::span<std::uint32_t const> const words) const {
   if (OSStatus const err = MIDIReceivedEventList(source_, &list); err != noErr) {
     std::cerr << std::format("MIDIReceivedEventList failed ({})\n", err);
   }
-}
-
-void device::send_sysex7(std::uint8_t const group, std::span<std::byte const> data) const {
-  namespace d64 = midi2::ump::data64;
-  constexpr auto max_bytes = std::size_t{6};
-  if (data.size() <= max_bytes) {
-    this->send(make_sysex7<d64::sysex7_in_1>(group, data));
-    return;
-  }
-  this->send(make_sysex7<d64::sysex7_start>(group, data.first(max_bytes)));
-  data = data.subspan(max_bytes);
-  while (data.size() > max_bytes) {
-    this->send(make_sysex7<d64::sysex7_continue>(group, data.first(max_bytes)));
-    data = data.subspan(max_bytes);
-  }
-  this->send(make_sysex7<d64::sysex7_end>(group, data));
 }
 
 // UMP Stream

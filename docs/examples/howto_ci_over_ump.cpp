@@ -5,12 +5,12 @@
 #include <cstdint>
 #include <format>
 #include <iostream>
-#include <span>
 #include <vector>
 
 #include "midi2/ci/ci_create_message.hpp"
 #include "midi2/ci/ci_dispatcher.hpp"
 #include "midi2/ump/ump_dispatcher.hpp"
+#include "midi2/ump/ump_sysex_writer.hpp"
 #include "midi2/ump/ump_types.hpp"
 
 using namespace midi2::literals;  // for the _b7 and _b28 literals
@@ -24,33 +24,16 @@ constexpr auto ci_group = std::uint8_t{0};  // The group on which this device's 
 constexpr auto my_muid = 0x0123456_b28;
 constexpr auto max_sysex_size = std::size_t{128};
 
-// Sends the bytes of a MIDI-CI message (without F0 and F7) as a sequence of SysEx7 packets.
-template <typename Send> void send_sysex7(std::span<std::byte const> data, Send send) {
-  constexpr auto max = d64::sysex7_in_1{}.max_size();
-  auto const to_u8 = [](std::byte const b) { return std::to_integer<std::uint8_t>(b); };
-  auto const packet = [&]<typename Packet>(Packet p, std::size_t const size) {
-    midi2::ump::apply(p.group(ci_group).data(data.first(size), to_u8), send);
-    data = data.subspan(size);
-  };
-  if (data.size() <= max) {
-    return packet(d64::sysex7_in_1{}, data.size());
-  }
-  packet(d64::sysex7_start{}, max);
-  while (data.size() > max) {
-    packet(d64::sysex7_continue{}, max);
-  }
-  packet(d64::sysex7_end{}, data.size());
-}
-
-// Writes a MIDI-CI message to a buffer and sends it as SysEx7 packets.
+// Sends a MIDI-CI message as SysEx7 packets on the MIDI-CI group. create_message() writes the bytes (without F0 and
+// F7) to the writer, which sends each packet as soon as it can: the whole message is never held in memory.
 template <typename Message, typename Send> void send_ci(ci::header const& header, Message const& message, Send send) {
-  std::array<std::byte, max_sysex_size> buffer{};
-  auto const [last, success] = ci::create_message(buffer.begin(), buffer.end(), header, message);
-  if (!success) {
-    std::cerr << "message is too large\n";
+  midi2::ump::sysex7_writer writer{ci_group, [&send](auto const& packet) { midi2::ump::apply(packet, send); }};
+  // With trivial_sentinel, create_message() fails only if the message isn't defined for the header's MIDI-CI version.
+  if (!ci::create_message(writer.out(), ci::trivial_sentinel{}, header, message).success) {
+    std::cerr << "message is not defined for this MIDI-CI version\n";
     return;
   }
-  send_sysex7(std::span<std::byte const>{buffer.begin(), last}, send);
+  writer.flush();  // Sends the last packet
 }
 
 bool print_word(std::uint32_t const word) {
