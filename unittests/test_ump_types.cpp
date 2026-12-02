@@ -534,6 +534,28 @@ TEST(UMPTypesStream, FunctionBlockInfoGroups) {
   EXPECT_FALSE(midi2::ump::check(function_block_info_notification{}.num_spanned(0)));
   EXPECT_FALSE(midi2::ump::check(function_block_info_notification{}.num_spanned(17)));
 }
+// M2-104-UM section 6.1.1: the group numbers of a function block are monotonically increasing, so it can't extend
+// beyond the last group, 0xF.
+TEST(UMPTypesStream, FunctionBlockInfoLastGroup) {
+  using midi2::ump::stream::function_block_info_notification;
+  EXPECT_TRUE(midi2::ump::check(function_block_info_notification{}.first_group(0x0).num_spanned(16)));
+  EXPECT_FALSE(midi2::ump::check(function_block_info_notification{}.first_group(0x1).num_spanned(16)));
+  EXPECT_TRUE(midi2::ump::check(function_block_info_notification{}.first_group(0x8).num_spanned(8)));
+  EXPECT_FALSE(midi2::ump::check(function_block_info_notification{}.first_group(0x8).num_spanned(9)));
+  EXPECT_TRUE(midi2::ump::check(function_block_info_notification{}.first_group(0xF).num_spanned(1)));
+  EXPECT_FALSE(midi2::ump::check(function_block_info_notification{}.first_group(0xF).num_spanned(2)));
+}
+// M2-104-UM section 7.1.8: a function block which represents a MIDI 1.0 port spans exactly one group.
+TEST(UMPTypesStream, FunctionBlockInfoMidi1SpansOneGroup) {
+  using midi2::ump::stream::function_block_info_notification;
+  EXPECT_TRUE(midi2::ump::check(function_block_info_notification{}.midi1(0).num_spanned(2)));
+  EXPECT_TRUE(midi2::ump::check(function_block_info_notification{}.midi1(1).num_spanned(1)));
+  EXPECT_FALSE(midi2::ump::check(function_block_info_notification{}.midi1(1).num_spanned(2)));
+  EXPECT_TRUE(midi2::ump::check(function_block_info_notification{}.midi1(2).num_spanned(1)));
+  EXPECT_FALSE(midi2::ump::check(function_block_info_notification{}.midi1(2).num_spanned(16)));
+  // 3 is reserved, so the rule doesn't apply.
+  EXPECT_TRUE(midi2::ump::check(function_block_info_notification{}.midi1(3).num_spanned(2)));
+}
 
 // ump::check() can check the raw words of a message before the message is constructed from them.
 TEST(UMPTypesCheckWords, ValidWords) {
@@ -564,6 +586,19 @@ TEST(UMPTypesCheckWords, InvalidFourthWord) {
       std::array{std::uint32_t{0xD0000006}, std::uint32_t{0x05000000}, 0U, std::uint32_t{0x0F000000}};
   static_assert(!midi2::ump::check<set_chord_name>(words));
   EXPECT_FALSE(midi2::ump::check<set_chord_name>(words));
+}
+TEST(UMPTypesCheckWords, RuleAcrossWords) {
+  using midi2::ump::stream::function_block_info_notification;
+  // Function Block Info Notification for a MIDI 1.0 port (word 0) which spans one group (word 1).
+  static constexpr auto one_group =
+      std::array{std::uint32_t{0xF0110004}, std::uint32_t{0x00010000}, std::uint32_t{0}, std::uint32_t{0}};
+  static_assert(midi2::ump::check<function_block_info_notification>(one_group));
+  EXPECT_TRUE(midi2::ump::check<function_block_info_notification>(one_group));
+  // Each word is valid on its own, but a MIDI 1.0 port can't span two groups.
+  static constexpr auto two_groups =
+      std::array{std::uint32_t{0xF0110004}, std::uint32_t{0x00020000}, std::uint32_t{0}, std::uint32_t{0}};
+  static_assert(!midi2::ump::check<function_block_info_notification>(two_groups));
+  EXPECT_FALSE(midi2::ump::check<function_block_info_notification>(two_groups));
 }
 
 /// Replaces word \p I of \p message with \p value using the non-const overload of get<>().

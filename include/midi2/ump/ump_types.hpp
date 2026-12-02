@@ -411,38 +411,56 @@ constexpr std::invoke_result_t<Function, std::uint32_t> apply(T const& message, 
   return result;
 }
 
-/// Calls the check() method of each word of a UMP message of type \p T.
+namespace details {
+
+/// Calls the check() method of each of the words of a UMP message of type \p T and, if they all return true and \p T
+/// has a static check_words() member function, calls that with the words. check_words() checks rules which involve
+/// fields in more than one word.
+///
+/// \tparam T  A message type. One of the types defined in the midi2::ump namespace.
+/// \tparam Words  The types of the words of \p T.
+/// \param words  The words of a message of type \p T.
+/// \returns  True if every check passes, false otherwise.
+template <ump_message T, typename... Words> constexpr bool check_message_words(Words const&... words) {
+  if (!(words.check() && ...)) {
+    return false;
+  }
+  if constexpr (requires { T::check_words(words...); }) {
+    return T::check_words(words...);
+  } else {
+    return true;
+  }
+}
+
+}  // end namespace details
+
+/// Checks that the fields of a UMP message of type \p T hold values that are permitted for that message. Calls the
+/// check() method of each word and, if \p T has one, its static check_words() member function, which checks rules
+/// involving fields in more than one word.
 ///
 /// This can be used to validate the internal consistency of a complete UMP message.
 ///
 /// \tparam T  A message type. One of the types defined in the midi2::ump namespace.
-/// \tparam Index  The index at which processing should start. Must be less than the number of words in \p T.
 /// \param message   An instance of one of the UMP message types.
-/// \returns  True if each of the check() functions returns true, false otherwise.
-template <ump_message T, std::size_t Index = 0>
-  requires(Index < std::tuple_size_v<T>)
-constexpr bool check(T const& message) {
-  if (!get<Index>(message).check()) {
-    return false;
-  }
-  if constexpr (Index + 1 >= std::tuple_size_v<T>) {
-    return true;
-  } else {
-    return check<T, Index + 1>(message);
-  }
+/// \returns  True if every check passes, false otherwise.
+template <ump_message T> constexpr bool check(T const& message) {
+  return [&message]<std::size_t... Index>(std::index_sequence<Index...>) {
+    return details::check_message_words<T>(get<Index>(message)...);
+  }(std::make_index_sequence<std::tuple_size_v<T>>{});
 }
 
-/// Calls the check() method of each word of a UMP message of type \p T on the corresponding raw 32-bit word.
+/// Checks that raw 32-bit words hold values that are permitted for a UMP message of type \p T, using the same checks as
+/// check(T const&).
 ///
 /// This can be used to validate a message's words, received perhaps from another device, before the message is
 /// constructed from them.
 ///
 /// \tparam T  A message type. One of the types defined in the midi2::ump namespace.
 /// \param words  The words of a message of type \p T.
-/// \returns  True if each of the check() functions returns true, false otherwise.
+/// \returns  True if every check passes, false otherwise.
 template <ump_message T> constexpr bool check(std::span<std::uint32_t const, std::tuple_size_v<T>> const words) {
   return [words]<std::size_t... Index>(std::index_sequence<Index...>) {
-    return (std::tuple_element_t<Index, T>{words[Index]}.check() && ...);
+    return details::check_message_words<T>(std::tuple_element_t<Index, T>{words[Index]}...);
   }(std::make_index_sequence<std::tuple_size_v<T>>{});
 }
 
@@ -7390,12 +7408,13 @@ public:
     /// Default constructs the word with the number of groups spanned set to 1, the smallest valid value. All other
     /// fields are zero.
     constexpr word1() noexcept { this->set<num_spanned>(1U); }
-    /// Checks that the fields of this word hold valid values for this message: the first group must be 0x0-0xF and
-    /// the number of groups spanned must be 1-16 (M2-104 section 7.1.8).
+    /// Checks that the fields of this word hold valid values for this message: the number of groups spanned must be at
+    /// least 1, and the function block must not extend beyond the last group, 0xF. So the first group is 0x0-0xF and
+    /// the number of groups spanned is 1-16 (M2-104 sections 6.1.1 and 7.1.8).
     /// \returns True if the word is valid, false otherwise.
     [[nodiscard]] constexpr bool check() const noexcept {
       auto const spanned = this->get<num_spanned>();
-      return this->get<first_group>() <= 0xFU && spanned >= 1U && spanned <= 16U;
+      return spanned >= 1U && this->get<first_group>() + spanned <= 16U;
     }
     /// Defines the bit position of the first group field: the lowest numbered group (0x0-0xF) which is a member of this
     /// function block.
@@ -7430,6 +7449,18 @@ public:
     /// Defines the bit position of the word3::value3 field. This word is reserved and should be zero.
     using value3 = adt::bit_range<0, 32>;
   };
+
+  /// Checks the rules which involve fields in more than one word: a function block which represents a MIDI 1.0 port
+  /// must span exactly one group (M2-104 section 7.1.8). Called by ump::check() once each word's check() has passed.
+  /// \param w0  The first word of the message.
+  /// \param w1  The second word of the message.
+  /// \returns True if the words are valid, false otherwise.
+  [[nodiscard]] static constexpr bool check_words(word0 const& w0, word1 const& w1, word2 const&,
+                                                  word3 const&) noexcept {
+    auto const midi1 = w0.get<word0::midi1>();
+    auto const is_midi1_port = midi1 == 1U || midi1 == 2U;
+    return !is_midi1_port || w1.get<word1::num_spanned>() == 1U;
+  }
 
   /// Default constructs a Function Block Info Notification message. The fields which identify the message are
   /// initialized and the number of groups spanned is 1, the smallest valid value; all other fields are zero.
