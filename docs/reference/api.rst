@@ -22,11 +22,37 @@ UMP messages
 
 .. doxygenfunction:: midi2::ump::apply
 
-.. doxygenfunction:: midi2::ump::check
+``check()`` has one overload for a message and one for the words of a message:
+
+.. doxygenfunction:: midi2::ump::check(T const &message)
+
+.. doxygenfunction:: midi2::ump::check(std::span<std::uint32_t const, std::tuple_size_v<T>> const words)
 
 .. doxygenfunction:: midi2::ump::mcm_scale
 
 .. doxygenenum:: midi2::ump::control
+
+UMP System Exclusive writers
+----------------------------
+
+.. doxygenconcept:: midi2::ump::sysex_traits
+
+.. doxygenconcept:: midi2::ump::sysex_function
+
+.. doxygenstruct:: midi2::ump::sysex7_traits
+   :members:
+
+.. doxygenstruct:: midi2::ump::sysex8_traits
+   :members:
+
+.. doxygenclass:: midi2::ump::sysex_writer
+   :members:
+
+.. doxygenclass:: midi2::ump::sysex7_writer
+   :members:
+
+.. doxygenclass:: midi2::ump::sysex8_writer
+   :members:
 
 UMP dispatcher
 --------------
