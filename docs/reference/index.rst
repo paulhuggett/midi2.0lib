@@ -17,4 +17,5 @@ notice, and you should not use them.
    ci-messages
    ci-dispatcher
    codecs
+   footprint
    api
