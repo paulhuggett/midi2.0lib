@@ -41,4 +41,4 @@ How it works
   partly received. It doesn't change the group.
 
 To translate the UMP messages to the MIDI 2.0 Protocol, pass them to a
-:cpp:class:`midi2::ump::ump_to_midi2`, as the :doc:`tutorial <../tutorial>` does.
+:cpp:class:`midi2::ump::to_midi2`, as the :doc:`tutorial <../tutorial>` does.

@@ -37,7 +37,7 @@ that it needs.
        :cpp:class:`midi2::ump::sysex8_writer`.
        See :doc:`ump-messages`.
    * - ``midi2/ump/ump_to_midi2.hpp``
-     - :cpp:class:`midi2::ump::ump_to_midi2`. See :doc:`ump-translators`.
+     - :cpp:class:`midi2::ump::to_midi2`. See :doc:`ump-translators`.
    * - ``midi2/ump/ump_to_midi1.hpp``
      - :cpp:class:`midi2::ump::to_midi1`.
    * - ``midi2/ump/ump_utils.hpp``
@@ -171,7 +171,7 @@ The library's translators are:
      - ``std::uint32_t``
      - ``std::byte``
      - 4 bytes
-   * - :cpp:class:`midi2::ump::ump_to_midi2`
+   * - :cpp:class:`midi2::ump::to_midi2`
      - ``std::uint32_t``
      - ``std::uint32_t``
      - 4 words
@@ -187,7 +187,7 @@ Copying translators
 ^^^^^^^^^^^^^^^^^^^
 
 :cpp:class:`midi2::bytestream::to_ump`, :cpp:class:`midi2::bytestream::usbm1_to_bytestream`,
-:cpp:class:`midi2::bytestream::to_bytestream`, and :cpp:class:`midi2::ump::ump_to_midi2`
+:cpp:class:`midi2::bytestream::to_bytestream`, and :cpp:class:`midi2::ump::to_midi2`
 can be copied and moved, and the new object has its own copy of the state, but they
 can't be assigned. :cpp:class:`midi2::ump::to_midi1` can't be copied, moved, or assigned:
 construct it where it is to be used.

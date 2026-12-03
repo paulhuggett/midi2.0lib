@@ -125,7 +125,7 @@ C++23, and compile midi2's three source files with your program:
        -o my_app
 
 If your program doesn't use :cpp:class:`midi2::bytestream::to_ump`,
-:cpp:class:`midi2::ump::to_midi1`, or :cpp:class:`midi2::ump::ump_to_midi2`, you can
+:cpp:class:`midi2::ump::to_midi1`, or :cpp:class:`midi2::ump::to_midi2`, you can
 leave out their source files. Each file is named after its header.
 
 Which header to include

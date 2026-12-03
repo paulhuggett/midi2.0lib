@@ -7,7 +7,7 @@ Protocol translators
    #include "midi2/ump/ump_to_midi1.hpp"
 
    namespace midi2::ump {
-     class ump_to_midi2;
+     class to_midi2;
      class to_midi1;
    }
 
@@ -18,18 +18,18 @@ output types, and have the ``push()``, ``empty()``, ``pop()``, and ``reset()`` m
 described in :ref:`reference/library:translators`. For each word of input there are at
 most four words of output.
 
-``ump_to_midi2`` can be copied and moved but not assigned; ``to_midi1`` can't be copied,
+``to_midi2`` can be copied and moved but not assigned; ``to_midi1`` can't be copied,
 moved, or assigned. See :ref:`reference/library:copying translators`.
 
-``ump_to_midi2``
-----------------
+``to_midi2``
+------------
 
-``class ump_to_midi2``
+``class to_midi2``
 
    Replaces MIDI 1.0 Channel Voice messages with their MIDI 2.0 Channel Voice
    equivalents.
 
-``constexpr ump_to_midi2() noexcept``
+``constexpr to_midi2() noexcept``
    Constructs a translator. Each output message has the group of the input message that
    produced it.
 

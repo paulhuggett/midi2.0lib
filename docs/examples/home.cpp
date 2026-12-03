@@ -16,7 +16,7 @@ int main() {
   });
 
   midi2::bytestream::to_ump bytestream_to_ump{0};  // MIDI 1.0 bytes to MIDI 1.0 UMP on group 0
-  midi2::ump::ump_to_midi2 midi1_to_midi2;         // MIDI 1.0 UMP to MIDI 2.0 UMP
+  midi2::ump::to_midi2 midi1_to_midi2;             // MIDI 1.0 UMP to MIDI 2.0 UMP
 
   // Two MIDI 1.0 Note On messages. The second uses running status.
   for (auto const b : {0x90_b, 0x3C_b, 0x7F_b, 0x40_b, 0x40_b}) {

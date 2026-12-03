@@ -193,7 +193,7 @@ Requirements
   automatically. See :doc:`howto/add-to-project`.
 
 Most of the library is header-only, but three translators
-(:cpp:class:`midi2::bytestream::to_ump`, :cpp:class:`midi2::ump::ump_to_midi2`, and
+(:cpp:class:`midi2::bytestream::to_ump`, :cpp:class:`midi2::ump::to_midi2`, and
 :cpp:class:`midi2::ump::to_midi1`) have source files, so you link to the ``midi2``
 library target.
 

@@ -56,7 +56,7 @@ int main() {
   auto const ump1 = translate(bytestream_to_ump, midi1);
   show("MIDI 1.0 UMP:        ", ump1);
 
-  midi2::ump::ump_to_midi2 midi1_to_midi2;
+  midi2::ump::to_midi2 midi1_to_midi2;
   auto const ump2 = translate(midi1_to_midi2, ump1);
   show("MIDI 2.0 UMP:        ", ump2);
 

@@ -19,7 +19,7 @@ namespace midi2::ump {
 
 // note off
 // ~~~~~~~~
-void ump_to_midi2::to_midi2_config::m1cvm::note_off(ump_to_midi2::context* const ctxt, ump::m1cvm::note_off const& in) {
+void to_midi2::to_midi2_config::m1cvm::note_off(to_midi2::context* const ctxt, ump::m1cvm::note_off const& in) {
   constexpr auto m1bits = ump::m1cvm::note_off::word0::velocity::bits();
   constexpr auto m2bits = ump::m2cvm::note_off::word1::velocity::bits();
   ctxt->push(ump::m2cvm::note_off{}
@@ -31,7 +31,7 @@ void ump_to_midi2::to_midi2_config::m1cvm::note_off(ump_to_midi2::context* const
 
 // note on
 // ~~~~~~~
-void ump_to_midi2::to_midi2_config::m1cvm::note_on(ump_to_midi2::context* const ctxt, ump::m1cvm::note_on const& in) {
+void to_midi2::to_midi2_config::m1cvm::note_on(to_midi2::context* const ctxt, ump::m1cvm::note_on const& in) {
   constexpr auto m1bits = ump::m1cvm::note_on::word0::velocity::bits();
   constexpr auto m2bits = ump::m2cvm::note_on::word1::velocity::bits();
   if (in.velocity() == 0U) {
@@ -51,8 +51,8 @@ void ump_to_midi2::to_midi2_config::m1cvm::note_on(ump_to_midi2::context* const 
 
 // poly pressure
 // ~~~~~~~~~~~~~
-void ump_to_midi2::to_midi2_config::m1cvm::poly_pressure(ump_to_midi2::context* const ctxt,
-                                                         ump::m1cvm::poly_pressure const& in) {
+void to_midi2::to_midi2_config::m1cvm::poly_pressure(to_midi2::context* const ctxt,
+                                                     ump::m1cvm::poly_pressure const& in) {
   constexpr auto m1bits = ump::m1cvm::poly_pressure::word0::pressure::bits();
   constexpr auto m2bits = ump::m2cvm::poly_pressure::word1::pressure::bits();
   ctxt->push(ump::m2cvm::poly_pressure{}
@@ -64,8 +64,8 @@ void ump_to_midi2::to_midi2_config::m1cvm::poly_pressure(ump_to_midi2::context* 
 
 // control change
 // ~~~~~~~~~~~~~~
-void ump_to_midi2::to_midi2_config::m1cvm::control_change(ump_to_midi2::context* const ctxt,
-                                                          ump::m1cvm::control_change const& in) {
+void to_midi2::to_midi2_config::m1cvm::control_change(to_midi2::context* const ctxt,
+                                                      ump::m1cvm::control_change const& in) {
   auto const group = in.group();
   auto const channel = in.channel();
   auto const controller = in.controller();
@@ -119,11 +119,10 @@ void ump_to_midi2::to_midi2_config::m1cvm::control_change(ump_to_midi2::context*
 
 // select parameter
 // ~~~~~~~~~~~~~~~~
-void ump_to_midi2::to_midi2_config::m1cvm::select_parameter(struct context* const ctxt,
-                                                            struct context::parameter_number& c,
-                                                            std::uint8_t const group, std::uint8_t const channel,
-                                                            pn_kind const kind, pn_half const half,
-                                                            std::uint8_t const value) {
+void to_midi2::to_midi2_config::m1cvm::select_parameter(struct context* const ctxt, struct context::parameter_number& c,
+                                                        std::uint8_t const group, std::uint8_t const channel,
+                                                        pn_kind const kind, pn_half const half,
+                                                        std::uint8_t const value) {
   // A parameter number controller marks the end of any previous RPN/NRPN, so send its held value first.
   // (M2-104 section D.3.3)
   flush_pending(ctxt, c, group, channel);
@@ -147,9 +146,8 @@ void ump_to_midi2::to_midi2_config::m1cvm::select_parameter(struct context* cons
 
 // flush pending
 // ~~~~~~~~~~~~~
-void ump_to_midi2::to_midi2_config::m1cvm::flush_pending(ump_to_midi2::context* const ctxt,
-                                                         struct context::parameter_number& c, std::uint8_t const group,
-                                                         std::uint8_t const channel) {
+void to_midi2::to_midi2_config::m1cvm::flush_pending(to_midi2::context* const ctxt, struct context::parameter_number& c,
+                                                     std::uint8_t const group, std::uint8_t const channel) {
   if (c.value_pending == 0U) {
     return;
   }
@@ -163,15 +161,15 @@ void ump_to_midi2::to_midi2_config::m1cvm::flush_pending(ump_to_midi2::context* 
   }
 }
 
-void ump_to_midi2::flush(std::uint8_t const group, std::uint8_t const channel) {
+void to_midi2::flush(std::uint8_t const group, std::uint8_t const channel) {
   assert(group < 16 && channel < 16);
   to_midi2_config::m1cvm::flush_pending(&context_, context_.parameter_number[group][channel], group, channel);
 }
 
 // program change
 // ~~~~~~~~~~~~~~
-void ump_to_midi2::to_midi2_config::m1cvm::program_change(ump_to_midi2::context* const ctxt,
-                                                          ump::m1cvm::program_change const& in) {
+void to_midi2::to_midi2_config::m1cvm::program_change(to_midi2::context* const ctxt,
+                                                      ump::m1cvm::program_change const& in) {
   auto const group = in.group();
   auto const channel = in.channel();
 
@@ -184,8 +182,8 @@ void ump_to_midi2::to_midi2_config::m1cvm::program_change(ump_to_midi2::context*
 
 // channel pressure
 // ~~~~~~~~~~~~~~~~
-void ump_to_midi2::to_midi2_config::m1cvm::channel_pressure(ump_to_midi2::context* const ctxt,
-                                                            ump::m1cvm::channel_pressure const& in) {
+void to_midi2::to_midi2_config::m1cvm::channel_pressure(to_midi2::context* const ctxt,
+                                                        ump::m1cvm::channel_pressure const& in) {
   constexpr auto m2v = ump::m2cvm::channel_pressure::word1::value::bits();
   constexpr auto m1v = ump::m1cvm::channel_pressure::word0::data::bits();
   ctxt->push(
@@ -194,8 +192,7 @@ void ump_to_midi2::to_midi2_config::m1cvm::channel_pressure(ump_to_midi2::contex
 
 // pitch bend
 // ~~~~~~~~~~
-void ump_to_midi2::to_midi2_config::m1cvm::pitch_bend(ump_to_midi2::context* const ctxt,
-                                                      ump::m1cvm::pitch_bend const& in) {
+void to_midi2::to_midi2_config::m1cvm::pitch_bend(to_midi2::context* const ctxt, ump::m1cvm::pitch_bend const& in) {
   constexpr auto lsb_bits = ump::m1cvm::pitch_bend::word0::lsb_data::bits();
   constexpr auto msb_bits = ump::m1cvm::pitch_bend::word0::msb_data::bits();
   constexpr auto m2v = ump::m2cvm::pitch_bend::word1::value::bits();

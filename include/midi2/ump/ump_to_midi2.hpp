@@ -36,7 +36,7 @@ namespace midi2::ump {
 /// Bank Select and RPN/NRPN Control Change sequences are tracked so that they can be converted to MIDI 2.0 Program
 /// Change (with bank) and Registered/Assignable Controller messages. All other messages are passed through unchanged,
 /// except NOOP and unrecognized messages which are discarded.
-class ump_to_midi2 {
+class to_midi2 {
 public:
   /// \brief The type of input UMP message.
   using input_type = std::uint32_t;
@@ -44,22 +44,22 @@ public:
   using output_type = std::uint32_t;
 
   /// \brief Constructs a translator.
-  constexpr ump_to_midi2() noexcept = default;
+  constexpr to_midi2() noexcept = default;
   /// \brief Constructs a translator with the same state as \p other.
   /// \param other  The translator to be copied.
-  constexpr ump_to_midi2(ump_to_midi2 const& other) : context_{other.context_}, p_{other.p_} { this->attach_context(); }
+  constexpr to_midi2(to_midi2 const& other) : context_{other.context_}, p_{other.p_} { this->attach_context(); }
   /// \brief Constructs a translator by moving the state of \p other.
   /// \param other  The translator whose state is to be moved.
-  constexpr ump_to_midi2(ump_to_midi2&& other) noexcept : context_{std::move(other.context_)}, p_{other.p_} {
+  constexpr to_midi2(to_midi2&& other) noexcept : context_{std::move(other.context_)}, p_{other.p_} {
     this->attach_context();
   }
   /// \brief Destroys the translator.
-  constexpr ~ump_to_midi2() noexcept = default;
+  constexpr ~to_midi2() noexcept = default;
 
   /// Translators cannot be assigned.
-  ump_to_midi2& operator=(ump_to_midi2 const&) = delete;
+  to_midi2& operator=(to_midi2 const&) = delete;
   /// Translators cannot be assigned.
-  ump_to_midi2& operator=(ump_to_midi2&&) noexcept = delete;
+  to_midi2& operator=(to_midi2&&) noexcept = delete;
 
   /// \brief Checks if the output is empty
   /// \return True if the output FIFO is empty, false otherwise.
@@ -379,7 +379,7 @@ private:
       /// \param c  The parameter number state for \p group and \p channel.
       /// \param group  The UMP group.
       /// \param channel  The channel.
-      static void flush_pending(ump_to_midi2::context* ctxt, struct context::parameter_number& c, std::uint8_t group,
+      static void flush_pending(to_midi2::context* ctxt, struct context::parameter_number& c, std::uint8_t group,
                                 std::uint8_t channel);
 
     private:
@@ -402,14 +402,14 @@ private:
       /// \param kind  Whether the controller is for an RPN or an NRPN.
       /// \param half  Whether the controller carries the MSB or the LSB of the parameter number.
       /// \param value  The 7-bit controller value.
-      static void select_parameter(ump_to_midi2::context* ctxt, struct context::parameter_number& c, std::uint8_t group,
+      static void select_parameter(to_midi2::context* ctxt, struct context::parameter_number& c, std::uint8_t group,
                                    std::uint8_t channel, pn_kind kind, pn_half half, std::uint8_t value);
 
       // to_midi2_config has a data member called "context", and context has one called "parameter_number". MSVC
       // parses member template declarations again once the class is complete, when the unqualified names would
-      // find those data members, so the types are named as ump_to_midi2::context and struct ...::parameter_number.
+      // find those data members, so the types are named as to_midi2::context and struct ...::parameter_number.
       template <typename T>
-      static void pn_control_message(ump_to_midi2::context* const ctxt, struct context::parameter_number const& c,
+      static void pn_control_message(to_midi2::context* const ctxt, struct context::parameter_number const& c,
                                      std::uint8_t const group, std::uint8_t const channel, std::uint8_t const value) {
         auto const out = T{}.group(group).channel(channel).bank(c.pn_msb).index(c.pn_lsb).value(
             mcm_scale<14, 32>(static_cast<std::uint16_t>((static_cast<std::uint16_t>(c.value_msb) << 7U) | value)));
@@ -707,7 +707,7 @@ private:
   ump_dispatcher<to_midi2_config> p_{to_midi2_config{.context = &context_}};
 };
 
-static_assert(translator<std::uint32_t, std::uint32_t, ump_to_midi2>);
+static_assert(translator<std::uint32_t, std::uint32_t, to_midi2>);
 
 }  // end namespace midi2::ump
 

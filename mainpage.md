@@ -9,7 +9,7 @@
     - midi2::bytestream::usbm1_to_bytestream
 
   - UMP MIDI 1 <-> MIDI 2 conversion
-    - midi2::ump::ump_to_midi2
+    - midi2::ump::to_midi2
     - midi2::ump::to_midi1
 
 - Dispatchers
@@ -39,7 +39,7 @@ The library provides five different translators. They are:
   - USB-MIDI Event Packets to MIDI 1.0 bytestream (\ref midi2::bytestream::usbm1_to_bytestream)
 
 - UMP MIDI 1 <-> MIDI 2 conversion
-  - MIDI 1.0 UMP packets to MIDI 2.0 UMP (\ref midi2::ump::ump_to_midi2)
+  - MIDI 1.0 UMP packets to MIDI 2.0 UMP (\ref midi2::ump::to_midi2)
   - MIDI 2.0 UMP packets to MIDI 1.0 UMP (\ref midi2::ump::to_midi1)
 
 The translators provide a common interface with `push()`, `empty()`,

@@ -31,22 +31,22 @@ int main() {
   namespace m2 = midi2::ump::m2cvm;
 
   std::cout << "MIDI 1.0 to MIDI 2.0\n";
-  midi2::ump::ump_to_midi2 to_midi2;
+  midi2::ump::to_midi2 midi1_to_midi2;
   auto cc = m1::control_change{}.group(0).channel(0);
 
   std::cout << "  bank select and program change:";
-  push(to_midi2, cc.controller(0).value(1));   // Bank Select MSB
-  push(to_midi2, cc.controller(32).value(2));  // Bank Select LSB
-  push(to_midi2, m1::program_change{}.group(0).channel(0).program(3));
+  push(midi1_to_midi2, cc.controller(0).value(1));   // Bank Select MSB
+  push(midi1_to_midi2, cc.controller(32).value(2));  // Bank Select LSB
+  push(midi1_to_midi2, m1::program_change{}.group(0).channel(0).program(3));
   std::cout << '\n';
 
   std::cout << "  RPN 0 (pitch bend sensitivity):";
-  push(to_midi2, cc.controller(101).value(0));  // RPN MSB
-  push(to_midi2, cc.controller(100).value(0));  // RPN LSB
-  push(to_midi2, cc.controller(6).value(12));   // Data Entry MSB: the value is held, waiting for an LSB
+  push(midi1_to_midi2, cc.controller(101).value(0));  // RPN MSB
+  push(midi1_to_midi2, cc.controller(100).value(0));  // RPN LSB
+  push(midi1_to_midi2, cc.controller(6).value(12));   // Data Entry MSB: the value is held, waiting for an LSB
   std::cout << " (held) then flush:";
-  to_midi2.flush(0, 0);
-  drain(to_midi2);
+  midi1_to_midi2.flush(0, 0);
+  drain(midi1_to_midi2);
   std::cout << '\n';
 
   std::cout << "MIDI 2.0 to MIDI 1.0\n";
