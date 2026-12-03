@@ -12,6 +12,7 @@
 #include "midi2/adt/fifo.hpp"
 
 // Standard library
+#include <cstdint>
 #include <queue>
 #include <type_traits>
 #include <utility>
@@ -209,6 +210,11 @@ private:
   int v_;
 };
 
+// A fifo of trivially destructible elements is itself trivially destructible, so a static fifo (or a translator
+// which contains one) needs no destructor to run at the end of the program.
+static_assert(std::is_trivially_destructible_v<midi2::adt::fifo<std::uint32_t, 4>>);
+static_assert(!std::is_trivially_destructible_v<midi2::adt::fifo<counted, 4>>);
+
 TYPED_TEST(Fifo, ClearDestroysEachElementOnce) {
   constexpr auto elements = TypeParam::value;
   ASSERT_EQ(counted::live(), 0);
@@ -283,7 +289,9 @@ private:
 };
 
 TEST(FifoNoCopy, Empty) {
-  midi2::adt::fifo<no_copy, 4> fifo;
+  midi2::adt::fifo<no_copy, 4> const fifo;
+  EXPECT_TRUE(fifo.empty());
+  EXPECT_EQ(fifo.size(), 0U);
 }
 TEST(FifoNoCopy, Push) {
   midi2::adt::fifo<no_copy, 4> fifo;
