@@ -10,13 +10,15 @@
 
 // The same harness as the devices, with no midi2 code. Its size is subtracted from each device's.
 
+#include <utility>
+
 #include "harness.hpp"
 
 int main() {
   while (more_words()) {
     auto const w = read_word();
     VOICE(note_on, w, w >> 8, w >> 16);
-    write_word(static_cast<std::uint32_t>(read_byte()));
+    write_word(static_cast<std::uint32_t>(std::to_underlying(read_byte())));
   }
 }
 
