@@ -88,14 +88,12 @@ endforeach()
 if(CMAKE_CROSSCOMPILING)
   # Prints the table of results.
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
-  string(REGEX REPLACE "g\\+\\+(\\.exe)?$" "" tool_prefix "${CMAKE_CXX_COMPILER}")
   set(program_args)
   foreach(program IN LISTS programs)
     list(APPEND program_args "${program}=$<TARGET_FILE:${program}>")
   endforeach()
   add_custom_target(footprint-report
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/footprint.py"
-            --tool-prefix "${tool_prefix}"
             --build-dir "${CMAKE_BINARY_DIR}"
             --source-dir "${MIDI2_ROOT}"
             --settings "${MIDI2_FOOTPRINT_CPU} ${MIDI2_FOOTPRINT_OPT}$<$<BOOL:${MIDI2_FOOTPRINT_LTO}>: LTO>"

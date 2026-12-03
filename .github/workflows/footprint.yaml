@@ -52,7 +52,8 @@ jobs:
       - name: Install the Arm GNU Toolchain
         run: |
           archive="arm-gnu-toolchain-${ARM_TOOLCHAIN_VERSION}-x86_64-arm-none-eabi.tar.xz"
-          curl --fail --silent --show-error --location --retry 3 --output "${RUNNER_TEMP}/${archive}" \
+          curl --proto =https --proto-redir =https --fail --silent --show-error --location --retry 3 \
+               --output "${RUNNER_TEMP}/${archive}" \
                "https://developer.arm.com/-/media/Files/downloads/gnu/${ARM_TOOLCHAIN_VERSION}/binrel/${archive}"
           echo "${ARM_TOOLCHAIN_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict
           mkdir "${RUNNER_TEMP}/arm-gnu-toolchain"

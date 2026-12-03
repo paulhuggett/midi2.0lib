@@ -17,10 +17,14 @@ Run by the footprint-report target in src/footprint/CMakeLists.txt. For each dev
 - static RAM: .data and .bss, less the same for the baseline program.
 - stack: the worst-case stack depth from main(), worked out from the call graph that GCC writes with
   -fcallgraph-info=su. Not reported for a build with link-time optimization.
+
+The section sizes and the compiler version are read from the ELF files themselves, so no other tools are run apart
+from git, which names the commit.
 """
 
 import argparse
 import re
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -29,19 +33,45 @@ FLASH_SECTIONS = (".text", ".rodata", ".data", ".init_array", ".fini_array", ".A
 RAM_SECTIONS = (".data", ".bss", ".noinit")
 
 
-def run(*command):
-    return subprocess.run(command, capture_output=True, text=True, check=True).stdout
+def read_sections(elf):
+    """Returns {name: contents} for each section of a 32-bit little-endian ELF file. The contents of a section which
+    occupies no space in the file, such as .bss, are given as zero bytes of the section's size."""
+    data = Path(elf).read_bytes()
+    if data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:  # EI_CLASS = ELFCLASS32, EI_DATA = ELFDATA2LSB
+        raise ValueError(f"{elf} is not a 32-bit little-endian ELF file")
+    (shoff,) = struct.unpack_from("<I", data, 0x20)
+    shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x2E)
+    # Each section header: sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, ...
+    headers = [struct.unpack_from("<IIIIII", data, shoff + i * shentsize) for i in range(shnum)]
+    names_offset = headers[shstrndx][4]
+    sh_nobits = 8
+    sections = {}
+    for sh_name, sh_type, _, _, sh_offset, sh_size in headers:
+        start = names_offset + sh_name
+        name = data[start : data.index(b"\0", start)].decode()
+        sections[name] = bytes(sh_size) if sh_type == sh_nobits else data[sh_offset : sh_offset + sh_size]
+    return sections
 
 
-def section_sizes(tool_prefix, elf):
-    sizes = {}
-    for line in run(f"{tool_prefix}size", "-A", str(elf)).splitlines():
-        match = re.match(r"^(\.\S+)\s+(\d+)\s+\d+", line)
-        if match:
-            sizes[match.group(1)] = int(match.group(2))
-    flash = sum(sizes.get(s, 0) for s in FLASH_SECTIONS)
-    ram = sum(sizes.get(s, 0) for s in RAM_SECTIONS)
+def section_sizes(sections):
+    flash = sum(len(sections.get(s, b"")) for s in FLASH_SECTIONS)
+    ram = sum(len(sections.get(s, b"")) for s in RAM_SECTIONS)
     return flash, ram
+
+
+def compilers(sections):
+    """Returns the compiler versions that GCC records in the .comment section, such as "GCC: (...) 14.2.1"."""
+    strings = sections.get(".comment", b"").decode(errors="replace").split("\0")
+    return [s for s in strings if s.startswith("GCC:")]
+
+
+def describe_commit(source_dir):
+    """Names the commit of the source directory, or returns "unknown"."""
+    try:
+        command = ["git", "describe", "--always", "--dirty", "--tags"]
+        return subprocess.run(command, cwd=source_dir, capture_output=True, text=True, check=True).stdout.strip()
+    except (subprocess.CalledProcessError, FileNotFoundError, NotADirectoryError):
+        return "unknown"
 
 
 def load_call_graph(ci_files):
@@ -94,7 +124,6 @@ def worst_stack(frame, calls, notes, root="main"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--tool-prefix", required=True, help="The prefix of the binutils tools, e.g. arm-none-eabi-")
     parser.add_argument("--build-dir", required=True, type=Path)
     parser.add_argument("--source-dir", required=True, type=Path)
     parser.add_argument("--settings", required=True, help="A description of the CPU and options")
@@ -105,22 +134,19 @@ def main():
     ci_files = {name: sorted((args.build_dir / "CMakeFiles").glob(f"{name}.dir/**/*.ci")) for name, _ in programs}
     library_ci = sorted((args.build_dir / "CMakeFiles").glob("midi2_footprint_lib.dir/**/*.ci"))
 
-    compiler = run(f"{args.tool_prefix}g++", "--version").splitlines()[0]
-    try:
-        commit = run("git", "-C", str(args.source_dir), "describe", "--always", "--dirty", "--tags").strip()
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        commit = "unknown"
-    print(f"midi2 {commit}; {compiler}; {args.settings}")
+    sections = {name: read_sections(elf) for name, elf in programs}
+    compiler = "; ".join(dict.fromkeys(c for s in sections.values() for c in compilers(s))) or "unknown compiler"
+    print(f"midi2 {describe_commit(args.source_dir)}; {compiler}; {args.settings}")
     print()
 
-    base_name, base_elf = programs[0]
-    base_flash, base_ram = section_sizes(args.tool_prefix, base_elf)
+    base_name = programs[0][0]
+    base_flash, base_ram = section_sizes(sections[base_name])
     have_stack = all(ci_files[name] for name, _ in programs)
     print("| Device | Flash (bytes) | Static RAM (bytes) | Stack (bytes) |")
     print("|---|---:|---:|---:|")
     all_notes = set()
-    for name, elf in programs[1:]:
-        flash, ram = section_sizes(args.tool_prefix, elf)
+    for name, _ in programs[1:]:
+        flash, ram = section_sizes(sections[name])
         stack = "n/a"
         if have_stack:
             frame, calls, notes = load_call_graph(ci_files[name] + library_ci)
