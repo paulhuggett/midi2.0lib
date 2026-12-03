@@ -212,7 +212,7 @@ Some points to notice:
 * :cpp:class:`midi2::bytestream::to_ump` handles running status: the second Note On
   has no status byte. Its constructor argument is the UMP group of the messages that it
   produces.
-* :cpp:class:`midi2::ump::ump_to_midi2` scales each value up, using the min-center-max
+* :cpp:class:`midi2::ump::to_midi2` scales each value up, using the min-center-max
   algorithm of M2-115 (MIDI 2.0 Bit Scaling and Resolution), so a velocity of 0x7F
   becomes 0xFFFF and 0x40 becomes 0x8000. :cpp:class:`midi2::ump::to_midi1` scales
   values down again. Bank Select and RPN/NRPN Control Change sequences are converted to

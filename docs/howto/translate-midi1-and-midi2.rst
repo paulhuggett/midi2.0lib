@@ -2,7 +2,7 @@ Translate between the MIDI 1.0 and MIDI 2.0 Protocols
 =====================================================
 
 A UMP endpoint uses either the MIDI 1.0 Protocol or the MIDI 2.0 Protocol for its
-Channel Voice messages. :cpp:class:`midi2::ump::ump_to_midi2` and
+Channel Voice messages. :cpp:class:`midi2::ump::to_midi2` and
 :cpp:class:`midi2::ump::to_midi1` translate between them, following the "Translation"
 appendix of M2-104. Translation is more than scaling values: a MIDI 1.0 Bank Select or
 RPN/NRPN sequence is several Control Change messages, but becomes a single MIDI 2.0
@@ -44,7 +44,7 @@ MIDI 1.0 to MIDI 2.0
 * The value of a Data Entry MSB is held until a Data Entry LSB, another Data Entry MSB,
   or a parameter number shows that it is complete (M2-104 section D.3.3). Some MIDI 1.0
   devices never send the LSB, so call
-  :cpp:func:`flush(group, channel) <midi2::ump::ump_to_midi2::flush>` (for example,
+  :cpp:func:`flush(group, channel) <midi2::ump::to_midi2::flush>` (for example,
   after a short timeout) to send a held value. It produces at most one message, and
   nothing if no value is held.
 * A Data Entry LSB on its own adjusts the most recent value: it is sent with the last

@@ -66,7 +66,7 @@ message types have the same form.
 Protocol translators
 --------------------
 
-.. doxygenclass:: midi2::ump::ump_to_midi2
+.. doxygenclass:: midi2::ump::to_midi2
    :members:
 
 .. doxygenclass:: midi2::ump::to_midi1

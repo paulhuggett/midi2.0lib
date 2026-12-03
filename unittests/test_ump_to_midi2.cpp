@@ -35,7 +35,7 @@ namespace {
 
 template <std::ranges::input_range Range> std::vector<std::uint32_t> convert(Range const& input) {
   std::vector<std::uint32_t> output;
-  midi2::ump::ump_to_midi2 ump2m2;
+  midi2::ump::to_midi2 ump2m2;
   for (auto const message : input) {
     ump2m2.push(message);
     while (!ump2m2.empty()) {
@@ -664,7 +664,7 @@ TEST_F(UMPToMidi2PN, FlushSendsHeldValue) {
   send(rpn_lsb, 0x02);
   send(data_entry_msb, 0x03);
 
-  midi2::ump::ump_to_midi2 ump2m2;
+  midi2::ump::to_midi2 ump2m2;
   std::vector<std::uint32_t> output;
   auto const drain = [&] {
     while (!ump2m2.empty()) {
@@ -810,8 +810,8 @@ TEST(UMPToMidi2PassThroughExtras, Text) {
 }
 
 void NeverCrashes(std::vector<std::uint32_t> const& packets) {
-  // This test simply gets ump_to_midi2 to consume a random buffer.
-  midi2::ump::ump_to_midi2 ump2m2;
+  // This test simply gets to_midi2 to consume a random buffer.
+  midi2::ump::to_midi2 ump2m2;
   for (auto const b : packets) {
     ump2m2.push(b);
     while (!ump2m2.empty()) {
@@ -829,7 +829,7 @@ TEST(UMPToMidi2Fuzz, Empty) {
 }
 
 /// Pops all of the words that are waiting in a translator's output.
-std::vector<std::uint32_t> drain(midi2::ump::ump_to_midi2& t) {
+std::vector<std::uint32_t> drain(midi2::ump::to_midi2& t) {
   std::vector<std::uint32_t> output;
   while (!t.empty()) {
     output.push_back(t.pop());
@@ -837,10 +837,10 @@ std::vector<std::uint32_t> drain(midi2::ump::ump_to_midi2& t) {
   return output;
 }
 
-static_assert(std::is_copy_constructible_v<midi2::ump::ump_to_midi2>);
-static_assert(std::is_nothrow_move_constructible_v<midi2::ump::ump_to_midi2>);
-static_assert(!std::is_copy_assignable_v<midi2::ump::ump_to_midi2>);
-static_assert(!std::is_move_assignable_v<midi2::ump::ump_to_midi2>);
+static_assert(std::is_copy_constructible_v<midi2::ump::to_midi2>);
+static_assert(std::is_nothrow_move_constructible_v<midi2::ump::to_midi2>);
+static_assert(!std::is_copy_assignable_v<midi2::ump::to_midi2>);
+static_assert(!std::is_move_assignable_v<midi2::ump::to_midi2>);
 
 // A copy of a translator has its own output and state. Messages pushed to the copy must not appear in the output of the
 // original (or vice versa).
@@ -849,11 +849,11 @@ TEST(UMPToMidi2, CopyConstructHasIndependentOutput) {
   auto const [tune_request] = midi2::ump::system::tune_request{};
   auto const [sysex0, sysex1] = midi2::ump::data64::sysex7_in_1{}.number_of_bytes(1).data0(0x7D);
 
-  midi2::ump::ump_to_midi2 original;
+  midi2::ump::to_midi2 original;
   original.push(std::uint32_t{tune_request});
   original.push(std::uint32_t{sysex0});  // The first half of a two-word message.
 
-  midi2::ump::ump_to_midi2 copy{original};  // NOLINT(performance-unnecessary-copy-initialization)
+  midi2::ump::to_midi2 copy{original};  // NOLINT(performance-unnecessary-copy-initialization)
   EXPECT_THAT(drain(copy), ElementsAre(std::uint32_t{tune_request}));
   EXPECT_THAT(drain(original), ElementsAre(std::uint32_t{tune_request}));
 
@@ -870,9 +870,9 @@ TEST(UMPToMidi2, CopyConstructHasIndependentOutput) {
 // NOLINTNEXTLINE
 TEST(UMPToMidi2, MoveConstruct) {
   auto const [tune_request] = midi2::ump::system::tune_request{};
-  midi2::ump::ump_to_midi2 original;
+  midi2::ump::to_midi2 original;
   original.push(std::uint32_t{tune_request});
-  midi2::ump::ump_to_midi2 moved{std::move(original)};
+  midi2::ump::to_midi2 moved{std::move(original)};
   EXPECT_THAT(drain(moved), ElementsAre(std::uint32_t{tune_request}));
   moved.push(std::uint32_t{tune_request});
   EXPECT_THAT(drain(moved), ElementsAre(std::uint32_t{tune_request}));
@@ -880,7 +880,7 @@ TEST(UMPToMidi2, MoveConstruct) {
 // reset() discards a partly received multi-word message, so it can't corrupt the next input.
 // NOLINTNEXTLINE
 TEST(UMPToMidi2, ResetDiscardsPartialMessage) {
-  midi2::ump::ump_to_midi2 ump2m2;
+  midi2::ump::to_midi2 ump2m2;
   ump2m2.push(std::uint32_t{0x30167E7F});  // The first word of a two-word SysEx7 packet.
   ump2m2.reset();
   ump2m2.push(std::uint32_t{0x20903C40});  // A MIDI 1.0 Note On.
