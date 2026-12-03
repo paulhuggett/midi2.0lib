@@ -57,7 +57,7 @@ library's unit tests are built by default; set the `MIDI2_UNITTEST` option to `N
 to skip them. The `MIDI2_DEMO` option builds the demo programs, and `MIDI2_DOC_EXAMPLES` builds (and tests) the
 example programs used by the documentation.
 
-Full documentation can be found here: https://am-midi20lib.readthedocs.io/en/latest
+Full documentation can be found here: https://midi20lib.readthedocs.io
 
 ## Examples
 
