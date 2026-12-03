@@ -1,6 +1,6 @@
 name: Footprint
 
-# Measures the code and data size of midi2 in the small devices of the footprint/ project (see
+# Measures the code and data size of midi2 in the small devices of the src/footprint/ project (see
 # docs/reference/footprint.rst) and writes the table to the run's summary page. On a pull request, the base branch is
 # measured too and the change for each device is shown.
 
@@ -62,7 +62,7 @@ jobs:
 
       # On the host, each device prints what it receives and sends; the tests check that the devices do their jobs.
       - name: Host Configure
-        run: cmake -S footprint -B build-footprint-host -G Ninja
+        run: cmake -S src/footprint -B build-footprint-host -G Ninja
 
       - name: Host Build
         run: cmake --build build-footprint-host
@@ -73,7 +73,7 @@ jobs:
       - name: Arm Configure
         run: |
           arm-none-eabi-g++ --version
-          cmake -S footprint -B build-footprint -G Ninja --toolchain arm-none-eabi.cmake
+          cmake -S src/footprint -B build-footprint -G Ninja --toolchain arm-none-eabi.cmake
 
       - name: Arm Build
         run: cmake --build build-footprint
@@ -102,11 +102,11 @@ jobs:
         if: github.event_name == 'pull_request'
         continue-on-error: true
         run: |
-          if [[ ! -f base/footprint/CMakeLists.txt ]]; then
+          if [[ ! -f base/src/footprint/CMakeLists.txt ]]; then
             echo "The base branch has no footprint project."
             exit 0
           fi
-          cmake -S base/footprint -B build-footprint-base -G Ninja --toolchain arm-none-eabi.cmake
+          cmake -S base/src/footprint -B build-footprint-base -G Ninja --toolchain arm-none-eabi.cmake
           cmake --build build-footprint-base
           cmake --build build-footprint-base --target footprint-report -- --quiet | tee footprint-base.md
 
