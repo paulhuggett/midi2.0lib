@@ -12,6 +12,7 @@
 #include "midi2/adt/fifo.hpp"
 
 // Standard library
+#include <cstdint>
 #include <queue>
 #include <type_traits>
 #include <utility>
@@ -80,6 +81,29 @@ TYPED_TEST(Fifo, InitialState) {
 TYPED_TEST(Fifo, Push) {
   static constexpr auto elements = TypeParam::value;
   midi2::adt::fifo<unsigned, elements> fifo;
+  auto ctr = 1U;
+  // Push elements until there is space for only one more.
+  for (; ctr < elements; ++ctr) {
+    EXPECT_TRUE(fifo.push_back(ctr));
+    EXPECT_FALSE(fifo.empty());
+    EXPECT_FALSE(fifo.full());
+    EXPECT_EQ(fifo.size(), ctr);
+  }
+
+  EXPECT_TRUE(fifo.push_back(ctr));
+  EXPECT_FALSE(fifo.empty());
+  EXPECT_TRUE(fifo.full()) << "Container should now be full";
+  EXPECT_EQ(fifo.size(), fifo.max_size());
+
+  EXPECT_FALSE(fifo.push_back(ctr)) << "A push when the FIFO is at maximum capacity should fail";
+  EXPECT_FALSE(fifo.empty());
+  EXPECT_TRUE(fifo.full());
+  EXPECT_EQ(fifo.size(), fifo.max_size());
+}
+
+TYPED_TEST(Fifo, PushRValueRef) {
+  static constexpr auto elements = TypeParam::value;
+  midi2::adt::fifo<std::tuple<unsigned>, elements> fifo;
   auto ctr = 1U;
   // Push elements until there is space for only one more.
   for (; ctr < elements; ++ctr) {
@@ -209,6 +233,11 @@ private:
   int v_;
 };
 
+// A fifo of trivially destructible elements is itself trivially destructible, so a static fifo (or a translator
+// which contains one) needs no destructor to run at the end of the program.
+static_assert(std::is_trivially_destructible_v<midi2::adt::fifo<std::uint32_t, 4>>);
+static_assert(!std::is_trivially_destructible_v<midi2::adt::fifo<counted, 4>>);
+
 TYPED_TEST(Fifo, ClearDestroysEachElementOnce) {
   constexpr auto elements = TypeParam::value;
   ASSERT_EQ(counted::live(), 0);
@@ -283,7 +312,9 @@ private:
 };
 
 TEST(FifoNoCopy, Empty) {
-  midi2::adt::fifo<no_copy, 4> fifo;
+  midi2::adt::fifo<no_copy, 4> const fifo;
+  EXPECT_TRUE(fifo.empty());
+  EXPECT_EQ(fifo.size(), 0U);
 }
 TEST(FifoNoCopy, Push) {
   midi2::adt::fifo<no_copy, 4> fifo;

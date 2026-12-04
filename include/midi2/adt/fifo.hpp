@@ -63,6 +63,12 @@ public:
   /// \param other  The FIFO whose elements are to be moved.
   constexpr fifo(fifo&& other) noexcept(std::is_nothrow_move_constructible_v<ElementType>);
 
+  /// \brief Destroys the FIFO. Trivial if \p ElementType is trivially destructible, so that a FIFO of such elements
+  ///   needs no destructor call (for example, at the end of a program with static objects).
+  constexpr ~fifo() noexcept
+    requires std::is_trivially_destructible_v<ElementType>
+  = default;
+  /// \brief Destroys the FIFO and the elements that it holds.
   constexpr ~fifo() noexcept { this->clear(); }
 
   constexpr friend bool operator==(fifo const&, fifo const&) = delete;
@@ -158,6 +164,9 @@ private:
   template <typename T> union storage {
     // NOLINTNEXTLINE(modernize-use-equals-default): = default wouldn't leave value uninitialized.
     constexpr storage() noexcept {}
+    constexpr ~storage() noexcept
+      requires std::is_trivially_destructible_v<T>
+    = default;
     // NOLINTNEXTLINE(modernize-use-equals-default): = default would be deleted if T's destructor is non-trivial.
     constexpr ~storage() noexcept {}
     storage(storage const&) = delete;
