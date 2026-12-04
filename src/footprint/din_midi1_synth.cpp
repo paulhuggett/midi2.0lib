@@ -33,7 +33,7 @@ struct midi1_synth : backend::m1cvm_null<synth_context> {
 };
 
 struct config {
-  synth_context context;
+  [[no_unique_address]] synth_context context;
   [[no_unique_address]] backend::utility_null<synth_context> utility;
   [[no_unique_address]] backend::system_null<synth_context> system;
   [[no_unique_address]] midi1_synth m1cvm;

@@ -70,7 +70,7 @@ struct ci_management : ci::dispatcher_backend::management_null<ci_context> {
 
 struct ci_config {
   static constexpr std::size_t buffer_size = 32;  // Enough for a Discovery message
-  ci_context context;
+  [[no_unique_address]] ci_context context;
   [[no_unique_address]] ci_system system;
   [[no_unique_address]] ci_management management;
   [[no_unique_address]] ci::dispatcher_backend::profile_null<ci_context> profile;
