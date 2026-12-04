@@ -73,7 +73,7 @@ jobs:
                  -not \(     -path "./${BUILD_DIR}/*"          \
                          -or -path "./benchmark/*"             \
                          -or -path "./demo/coremidi_device/*"  \
-                         -or -path "./src/footprint/*"         \
+                         -or -path "./footprint/*"             \
                       \) -print0 | \
           xargs -0                                      \
                 -I % "clang-tidy-${CLANG_VERSION}"      \

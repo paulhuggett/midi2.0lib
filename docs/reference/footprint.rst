@@ -3,13 +3,13 @@ Code and data size
 
 This page records how much flash and RAM midi2 needs in a few small, realistic devices
 built for an ARMv7-M microcontroller, and explains how the figures were measured. The
-programs and scripts are in the repository's ``src/footprint`` directory, so anyone can
+programs and scripts are in the repository's ``footprint`` directory, so anyone can
 reproduce the figures, and compare them as the library changes.
 
 Results
 -------
 
-Measured at commit ``e3e29d0`` with the Arm GNU Toolchain 14.2.Rel1 (GCC 14.2.1) for a
+Measured at commit ``d7bb409`` with the Arm GNU Toolchain 14.2.Rel1 (GCC 14.2.1) for a
 Cortex-M4, optimizing for size (``-Os``). All figures are in bytes.
 
 .. list-table::
@@ -25,16 +25,16 @@ Cortex-M4, optimizing for size (``-Os``). All figures are in bytes.
      - 20
      - 16
    * - ``din_midi1_synth``: a synth with a 5-pin DIN MIDI 1.0 input
-     - 1,202
-     - 56
+     - 1,144
+     - 52
      - 64
    * - ``din_midi2_synth``: as ``din_midi1_synth``, translating its input to MIDI 2.0
-     - 5,810
-     - 1,636
+     - 5,734
+     - 1,632
      - 184
    * - ``discoverable_synth``: ``ump_synth`` that answers UMP and MIDI-CI Discovery
-     - 3,428
-     - 92
+     - 3,420
+     - 88
      - 300
 
 Flash
@@ -80,20 +80,20 @@ stack can't be measured from its call graph.
      - 216
      - 216
    * - ``din_midi1_synth``
-     - 1,202
-     - 1,210
-     - 1,368
-     - 1,012
+     - 1,144
+     - 1,152
+     - 1,304
+     - 960
    * - ``din_midi2_synth``
-     - 5,810
-     - 5,822
-     - 7,040
-     - 6,396
+     - 5,734
+     - 5,746
+     - 6,960
+     - 6,320
    * - ``discoverable_synth``
-     - 3,428
-     - 3,428
-     - 3,168
-     - 3,132
+     - 3,420
+     - 3,420
+     - 3,144
+     - 3,124
 
 At ``-O2``, the stack figures are 4, 32, 104, and 208 bytes.
 
@@ -109,20 +109,20 @@ with :cpp:func:`midi2::ump::make_ump_function_dispatcher` or
 ``midi2::ci::make_function_dispatcher()``, holds ``std::function<>`` objects and will be
 larger. :doc:`ump-dispatcher` describes both kinds.
 
-``ump_synth`` (``src/footprint/ump_synth.cpp``)
+``ump_synth`` (``footprint/ump_synth.cpp``)
    A UMP-native MIDI 2.0 synth. A :cpp:class:`midi2::ump::ump_dispatcher` passes the MIDI
    2.0 Note On, Note Off, Control Change, and Pitch Bend messages to the synth's handlers.
 
-``din_midi1_synth`` (``src/footprint/din_midi1_synth.cpp``)
+``din_midi1_synth`` (``footprint/din_midi1_synth.cpp``)
    A synth with a 5-pin DIN MIDI 1.0 input. :cpp:class:`midi2::bytestream::to_ump` turns
    each byte from the UART into MIDI 1.0 UMP messages, and a dispatcher passes the MIDI 1.0
    Note On, Note Off, Control Change, and Pitch Bend messages to the handlers.
 
-``din_midi2_synth`` (``src/footprint/din_midi2_synth.cpp``)
+``din_midi2_synth`` (``footprint/din_midi2_synth.cpp``)
    The same input, translated to MIDI 2.0 by :cpp:class:`midi2::ump::to_midi2` and
    dispatched to the handlers of ``ump_synth``.
 
-``discoverable_synth`` (``src/footprint/discoverable_synth.cpp``)
+``discoverable_synth`` (``footprint/discoverable_synth.cpp``)
    ``ump_synth``, made discoverable. It answers UMP Endpoint Discovery and Function Block
    Discovery with an Endpoint Info Notification and a Function Block Info Notification.
    It passes System Exclusive (7-bit) messages to a
@@ -130,14 +130,14 @@ larger. :doc:`ump-dispatcher` describes both kinds.
    Discovery with a Reply to Discovery, written by :cpp:func:`midi2::ci::create_message`
    through a :cpp:class:`midi2::ump::sysex7_writer`.
 
-``baseline`` (``src/footprint/baseline.cpp``)
+``baseline`` (``footprint/baseline.cpp``)
    The same input and output registers with no midi2 code. Its size is subtracted from
    each device's.
 
 ``harness.hpp`` holds the input and output functions, and ``synth.hpp`` holds the synth's
 handlers. This is the whole of ``ump_synth``:
 
-.. literalinclude:: ../../src/footprint/ump_synth.cpp
+.. literalinclude:: ../../footprint/ump_synth.cpp
    :language: cpp
    :start-after: // A UMP-native MIDI 2.0 synth.
 
@@ -158,7 +158,7 @@ Where the space goes
 
 * The UMP dispatcher costs very little. With compile-time handlers it is inlined into its
   caller, and its only data is a 20-byte buffer for the message being assembled.
-* :cpp:class:`midi2::bytestream::to_ump` adds about 1 KB of code and 32 bytes of RAM.
+* :cpp:class:`midi2::bytestream::to_ump` adds about 0.9 KB of code and 32 bytes of RAM.
 * :cpp:class:`midi2::ump::to_midi2` adds about 4.6 KB of flash and 1,580 bytes of RAM.
   It keeps Bank Select and RPN/NRPN state for every channel of all 16 groups, and it
   contains a dispatcher for every message type so that it can pass on the messages it
@@ -181,7 +181,7 @@ root of the repository:
 
 .. code-block:: console
 
-   $ cmake -S src/footprint -B build-footprint -G Ninja --toolchain arm-none-eabi.cmake
+   $ cmake -S footprint -B build-footprint -G Ninja --toolchain arm-none-eabi.cmake
    $ cmake --build build-footprint --target footprint-report
 
 The report begins with the commit, the compiler version, and the settings, followed by
@@ -211,7 +211,7 @@ shows that the measured code really does handle those messages:
 
 .. code-block:: console
 
-   $ cmake -S src/footprint -B build-footprint-host -G Ninja
+   $ cmake -S footprint -B build-footprint-host -G Ninja
    $ cmake --build build-footprint-host
    $ ctest --test-dir build-footprint-host
 

@@ -11,11 +11,11 @@
 # Measures the code and data size of midi2 in a set of small, realistic devices. See docs/reference/footprint.rst.
 #
 # Arm (the measurement):
-#   cmake -S src/footprint -B build-footprint -G Ninja --toolchain arm-none-eabi.cmake
+#   cmake -S footprint -B build-footprint -G Ninja --toolchain arm-none-eabi.cmake
 #   cmake --build build-footprint --target footprint-report
 #
 # Host (checks that each device handles its messages):
-#   cmake -S src/footprint -B build-footprint-host -G Ninja
+#   cmake -S footprint -B build-footprint-host -G Ninja
 #   cmake --build build-footprint-host && ctest --test-dir build-footprint-host
 
 cmake_minimum_required(VERSION 3.22)
@@ -25,10 +25,10 @@ set(MIDI2_FOOTPRINT_CPU "cortex-m4" CACHE STRING "The -mcpu value for an Arm bui
 set(MIDI2_FOOTPRINT_OPT "-Os" CACHE STRING "The optimization option")
 option(MIDI2_FOOTPRINT_LTO "Use link-time optimization (the stack depth is not reported)" No)
 
-get_filename_component(MIDI2_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+get_filename_component(MIDI2_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 
 include(FetchContent)
-# Keep this in step with the version of icubaby in ../../CMakeLists.txt.
+# Keep this in step with the version of icubaby in ../CMakeLists.txt.
 FetchContent_Declare(
   icubaby
   GIT_REPOSITORY https://github.com/paulhuggett/icubaby.git

@@ -41,7 +41,7 @@ Note it is up to the application to:
 The library is extremely compact. For example:
 
 - On a Cortex-M4 (GCC, `-Os`), a MIDI 2.0 synth that plays notes from a UMP stream needs about 220 bytes of flash and 20 bytes of RAM
-- Answering UMP Endpoint Discovery and MIDI-CI Discovery as well brings it to about 3.4 KB of flash and 92 bytes of RAM, plus at most 300 bytes of stack
+- Answering UMP Endpoint Discovery and MIDI-CI Discovery as well brings it to about 3.4 KB of flash and 88 bytes of RAM, plus at most 300 bytes of stack
 - Translating a MIDI 1.0 input to MIDI 2.0 adds about 4.6 KB of flash and 1.6 KB of RAM
 
 ([Code and data size](https://midi20lib.readthedocs.io/en/latest/reference/footprint.html) describes how these figures were measured and how to reproduce them.)

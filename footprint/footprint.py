@@ -10,7 +10,7 @@
 # ===----------------------------------------------------------------------------------=== #
 """Reports the code and data size of the footprint programs. See docs/reference/footprint.rst.
 
-Run by the footprint-report target in src/footprint/CMakeLists.txt. For each device it prints:
+Run by the footprint-report target in footprint/CMakeLists.txt. For each device it prints:
 
 - flash: .text, .rodata, .data (whose initial values are stored in flash), and the other sections that are loaded
   into flash, less the same for the baseline program.
