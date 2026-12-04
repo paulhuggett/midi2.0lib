@@ -53,19 +53,19 @@ inline void voice(char const* const what, unsigned const a, unsigned const b, un
 
 #else
 
-inline bool more_words() {
+[[nodiscard]] inline bool more_words() {
   return true;
 }
-inline bool more_bytes() {
+[[nodiscard]] inline bool more_bytes() {
   return true;
 }
-inline std::uint32_t read_word() {
+[[nodiscard]] inline std::uint32_t read_word() {
   return *reinterpret_cast<std::uint32_t volatile*>(0x40000000);
 }
-inline std::byte read_byte() {
+[[nodiscard]] inline std::byte read_byte() {
   return std::byte{*reinterpret_cast<std::uint8_t volatile*>(0x40000004)};
 }
-inline void write_word(std::uint32_t const w) {
+[[nodiscard]] inline void write_word(std::uint32_t const w) {
   *reinterpret_cast<std::uint32_t volatile*>(0x40000008) = w;
 }
 // Register numbers for the "synth engine".
