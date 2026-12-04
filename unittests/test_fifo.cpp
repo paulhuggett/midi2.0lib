@@ -101,6 +101,29 @@ TYPED_TEST(Fifo, Push) {
   EXPECT_EQ(fifo.size(), fifo.max_size());
 }
 
+TYPED_TEST(Fifo, PushRValueRef) {
+  static constexpr auto elements = TypeParam::value;
+  midi2::adt::fifo<std::tuple<unsigned>, elements> fifo;
+  auto ctr = 1U;
+  // Push elements until there is space for only one more.
+  for (; ctr < elements; ++ctr) {
+    EXPECT_TRUE(fifo.push_back(ctr));
+    EXPECT_FALSE(fifo.empty());
+    EXPECT_FALSE(fifo.full());
+    EXPECT_EQ(fifo.size(), ctr);
+  }
+
+  EXPECT_TRUE(fifo.push_back(ctr));
+  EXPECT_FALSE(fifo.empty());
+  EXPECT_TRUE(fifo.full()) << "Container should now be full";
+  EXPECT_EQ(fifo.size(), fifo.max_size());
+
+  EXPECT_FALSE(fifo.push_back(ctr)) << "A push when the FIFO is at maximum capacity should fail";
+  EXPECT_FALSE(fifo.empty());
+  EXPECT_TRUE(fifo.full());
+  EXPECT_EQ(fifo.size(), fifo.max_size());
+}
+
 TYPED_TEST(Fifo, Pop) {
   static constexpr auto elements = TypeParam::value;
   midi2::adt::fifo<unsigned, elements> fifo;
