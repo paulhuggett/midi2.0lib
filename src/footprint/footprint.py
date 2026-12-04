@@ -31,6 +31,8 @@ from pathlib import Path
 
 FLASH_SECTIONS = (".text", ".rodata", ".data", ".init_array", ".fini_array", ".ARM.exidx", ".ARM.extab")
 RAM_SECTIONS = (".data", ".bss", ".noinit")
+# The line of a call graph node's label which gives the function's stack use.
+STACK_USE = re.compile(r"(\d+) bytes \((static|dynamic|dynamic,bounded)\)")
 
 
 def read_sections(elf):
@@ -81,7 +83,8 @@ def load_call_graph(ci_files):
         text = ci.read_text(errors="replace")
         for match in re.finditer(r'node: \{ title: "([^"]+)" label: "([^"]*)"', text):
             name = match.group(1).rsplit(":", 1)[-1]
-            size = re.search(r"(\d+) bytes \((static|dynamic|dynamic,bounded)\)", match.group(2))
+            # The label's lines are separated by the two characters \n.
+            size = next(filter(None, map(STACK_USE.fullmatch, match.group(2).split("\\n"))), None)
             if size:
                 frame[name] = max(frame.get(name, 0), int(size.group(1)))
                 if size.group(2) != "static":
