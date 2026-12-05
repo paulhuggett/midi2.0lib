@@ -152,7 +152,10 @@ struct match_finder<Key, SetBits, 4> {
   static constexpr std::size_t find(tagged_key_type const new_tag,
                                     std::array<tagged_key_type, 4> const& values) noexcept {
     uint16x4_t const a = vdup_n_u16(new_tag.get());
-    uint16x4_t const b = vld1_u16(std::bit_cast<std::uint16_t const*>(values.data()));
+    // Copy the keys into an array of the lane type, so that the load reads objects of that type rather than a
+    // tagged_key array through a cast pointer. The compiler removes the copy.
+    auto const lanes = std::bit_cast<std::array<std::uint16_t, 4>>(values);
+    uint16x4_t const b = vld1_u16(lanes.data());
 
     uint16x4_t const cmp = vceq_u16(a, b);  // Compare lanes: 0xFFFF if equal
     // Treat 4 16-bit lanes as a single 64-bit scalar
@@ -174,7 +177,10 @@ struct match_finder<Key, SetBits, 8> {
   static constexpr std::size_t find(tagged_key_type const new_tag,
                                     std::array<tagged_key_type, 8> const& values) noexcept {
     uint16x8_t const a = vdupq_n_u16(new_tag.get());
-    uint16x8_t const b = vld1q_u16(std::bit_cast<std::uint16_t const*>(values.data()));
+    // Copy the keys into an array of the lane type, so that the load reads objects of that type rather than a
+    // tagged_key array through a cast pointer. The compiler removes the copy.
+    auto const lanes = std::bit_cast<std::array<std::uint16_t, 8>>(values);
+    uint16x8_t const b = vld1q_u16(lanes.data());
 
     uint16x8_t const cmp = vceqq_u16(a, b);   // Compare lanes: 0xFFFF if equal
     uint8x8_t const narrow = vmovn_u16(cmp);  // Narrow to 8-bit: 0xFF if equal, 0x00 if not
@@ -197,7 +203,10 @@ struct match_finder<Key, SetBits, 4> {
   static constexpr std::size_t find(tagged_key_type const new_tag,
                                     std::array<tagged_key_type, 4> const& values) noexcept {
     uint32x4_t const a = vdupq_n_u32(new_tag.get());
-    uint32x4_t const b = vld1q_u32(std::bit_cast<std::uint32_t const*>(values.data()));
+    // Copy the keys into an array of the lane type, so that the load reads objects of that type rather than a
+    // tagged_key array through a cast pointer. The compiler removes the copy.
+    auto const lanes = std::bit_cast<std::array<std::uint32_t, 4>>(values);
+    uint32x4_t const b = vld1q_u32(lanes.data());
 
     uint32x4_t const cmp = vceqq_u32(a, b);    // Compare lanes: 0xFFFFFFFF if equal
     uint16x4_t const narrow = vmovn_u32(cmp);  // Narrow to 16-bit: 0xFFFF if equal, 0x0000 if not
