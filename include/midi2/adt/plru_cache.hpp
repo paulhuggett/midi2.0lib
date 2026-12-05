@@ -42,17 +42,25 @@ namespace midi2::adt {
 /// \brief Private implementation details of the library abstract data types
 namespace details {
 
-/// \brief Uninitialized storage which is suitably sized and aligned for an object of type \p T.
-/// \tparam T  The type of the object to be stored.
-template <typename T> struct aligned_storage {
-  /// \brief Returns a reference to the stored object.
-  /// \returns A reference to the stored object.
-  [[nodiscard]] constexpr T& value() noexcept { return *std::bit_cast<T*>(&v[0]); }
-  /// \brief Returns a const reference to the stored object.
-  /// \returns A const reference to the stored object.
-  [[nodiscard]] constexpr T const& value() const noexcept { return *std::bit_cast<T const*>(&v[0]); }
-  /// \brief The storage.
-  alignas(T) std::byte v[sizeof(T)];
+/// \brief Storage for one value, which may or may not hold a live object.
+///
+/// The constructor and destructor do nothing: the cache constructs values with std::construct_at() and destroys them
+/// with std::destroy_at(). Unlike an array of bytes, a union member names the object directly, so it can be reached
+/// without a pointer cast.
+/// \tparam T  The type of the value.
+template <typename T> union storage {
+  // NOLINTNEXTLINE(modernize-use-equals-default): = default wouldn't leave value uninitialized.
+  constexpr storage() noexcept {}
+  constexpr ~storage() noexcept
+    requires std::is_trivially_destructible_v<T>
+  = default;
+  // NOLINTNEXTLINE(modernize-use-equals-default): = default would be deleted if T's destructor is non-trivial.
+  constexpr ~storage() noexcept {}
+  storage(storage const&) = delete;
+  storage(storage&&) noexcept = delete;
+  storage& operator=(storage const&) = delete;
+  storage& operator=(storage&&) noexcept = delete;
+  T value;  ///< The value.
 };
 
 /// \brief Used to store keys in the cache.
@@ -233,7 +241,7 @@ public:
     auto const tag = tagged_key_type{key};
     if (auto const vi = find_matching(tag); vi < Ways) {
       assert(keys_[vi].valid());
-      auto& found_result = values_[vi].value();
+      auto& found_result = values_[vi].value;
       if (!valid(found_result)) {
         found_result = miss(key, index + vi);
       }
@@ -243,7 +251,7 @@ public:
 
     // The key was not found: choose the member to be populated, then call miss() to populate it.
     std::size_t const victim = this->choose_victim();
-    auto& result = values_[victim].value();
+    auto& result = values_[victim].value;
     if (this->valid(victim)) {
       result = miss(key, index + victim);
     } else {
@@ -270,7 +278,7 @@ public:
       return false;
     }
     assert(keys_[vi].valid());
-    std::destroy_at(&values_[vi].value());
+    std::destroy_at(&values_[vi].value);
     keys_[vi] = tagged_key_type{};
     occupied_ &= static_cast<mask_type>(~way_bit(vi));
     recent_ &= static_cast<mask_type>(~way_bit(vi));
@@ -280,7 +288,7 @@ public:
   constexpr void clear() noexcept {
     for (auto index = std::size_t{0}; index < Ways; ++index) {
       if (this->valid(index)) {
-        std::destroy_at(&values_[index].value());
+        std::destroy_at(&values_[index].value);
       }
       keys_[index] = tagged_key_type{};
     }
@@ -315,14 +323,14 @@ public:
   /// \returns A const reference to the value.
   [[nodiscard]] constexpr MappedType const& value(std::size_t const index) const noexcept {
     assert(index < values_.size());
-    return values_[index].value();
+    return values_[index].value;
   }
   /// \brief Returns the value of a member of the set.
   /// \param index  The index of the member [0, Ways). The member must be occupied.
   /// \returns A reference to the value.
   [[nodiscard]] constexpr MappedType& value(std::size_t const index) noexcept {
     assert(index < values_.size());
-    return values_[index].value();
+    return values_[index].value;
   }
 
 private:
@@ -372,7 +380,7 @@ private:
   }
 
   std::array<tagged_key_type, Ways> keys_{};
-  std::array<aligned_storage<MappedType>, Ways> values_{};
+  std::array<storage<MappedType>, Ways> values_{};
   /// \brief Bit n is set if member n of the set is occupied. Matches the valid bits of keys_.
   mask_type occupied_ = 0;
   /// \brief Bit n is set if member n of the set has been used recently. Never has every bit set.
