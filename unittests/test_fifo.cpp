@@ -366,7 +366,6 @@ class destroy_counter {
 public:
   constexpr explicit destroy_counter(unsigned* const count) noexcept : count_{count} {}
   constexpr destroy_counter(destroy_counter const&) noexcept = default;
-  constexpr destroy_counter(destroy_counter&&) noexcept = default;
   constexpr ~destroy_counter() noexcept { ++*count_; }
   destroy_counter& operator=(destroy_counter const&) = delete;
   destroy_counter& operator=(destroy_counter&&) noexcept = delete;

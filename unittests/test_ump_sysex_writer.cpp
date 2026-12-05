@@ -45,12 +45,13 @@ enum class kind : std::uint8_t { in_1, start, cont, end, abort };
 // coverage.
 // LCOV_EXCL_START
 std::ostream& operator<<(std::ostream& os, kind const k) {
+  using enum kind;
   switch (k) {
-  case kind::in_1: return os << "in_1";
-  case kind::start: return os << "start";
-  case kind::cont: return os << "continue";
-  case kind::end: return os << "end";
-  case kind::abort: return os << "abort";
+  case in_1: return os << "in_1";
+  case start: return os << "start";
+  case cont: return os << "continue";
+  case end: return os << "end";
+  case abort: return os << "abort";
   }
   return os;
 }
@@ -101,16 +102,17 @@ public:
 private:
   /// \tparam Message  One of the four message types defined by Traits.
   /// \returns The kind of the message type.
-  template <typename Message> static constexpr kind kind_of() noexcept {
+  template <typename Message> [[nodiscard]] static constexpr kind kind_of() noexcept {
+    using enum kind;
     if constexpr (std::is_same_v<Message, typename Traits::in_1_type>) {
-      return kind::in_1;
+      return in_1;
     } else if constexpr (std::is_same_v<Message, typename Traits::start_type>) {
-      return kind::start;
+      return start;
     } else if constexpr (std::is_same_v<Message, typename Traits::continue_type>) {
-      return kind::cont;
+      return cont;
     } else {
       static_assert(std::is_same_v<Message, typename Traits::end_type>);
-      return kind::end;
+      return end;
     }
   }
 
@@ -296,7 +298,7 @@ TYPED_TEST(UMPSysexWriter, AllLengths) {
 
 TEST(UMPSysex8Writer, StreamIDAndEightBitData) {
   std::vector<sent> messages;
-  writer_type<sysex8_traits> writer{sysex8_traits{.group = 15, .stream_id = 0xA5}, recorder<sysex8_traits>{messages}};
+  midi2::ump::sysex_writer writer{sysex8_traits{.group = 15, .stream_id = 0xA5}, recorder<sysex8_traits>{messages}};
   std::vector<std::uint8_t> bytes(14);
   std::ranges::generate(bytes, [v = std::uint8_t{0xF0}]() mutable { return v++; });
   write_all(writer, bytes);
@@ -308,7 +310,7 @@ TEST(UMPSysex8Writer, StreamIDAndEightBitData) {
 
 TEST(UMPSysex8Writer, AbortAfterStart) {
   std::vector<sent> messages;
-  writer_type<sysex8_traits> writer{sysex8_traits{.group = 1, .stream_id = 2}, recorder<sysex8_traits>{messages}};
+  midi2::ump::sysex_writer writer{sysex8_traits{.group = 1, .stream_id = 2}, recorder<sysex8_traits>{messages}};
   write(writer, iota_bytes(20));
   writer.abort();
   write_all(writer, {0x30});
@@ -319,7 +321,7 @@ TEST(UMPSysex8Writer, AbortAfterStart) {
 
 TEST(UMPSysex8Writer, AbortBeforeStartSendsNothing) {
   std::vector<sent> messages;
-  writer_type<sysex8_traits> writer{sysex8_traits{}, recorder<sysex8_traits>{messages}};
+  midi2::ump::sysex_writer writer{sysex8_traits{}, recorder<sysex8_traits>{messages}};
   write(writer, iota_bytes(5));
   writer.abort();
   writer.flush();
@@ -327,7 +329,7 @@ TEST(UMPSysex8Writer, AbortBeforeStartSendsNothing) {
 }
 
 /// Returns a MIDI-CI Discovery message and its header.
-auto discovery_message() {
+[[nodiscard]] auto discovery_message() {
   using namespace midi2::literals;
   constexpr auto hdr = midi2::ci::header{
       .device_id = 0x7F_b7, .version = 2_b7, .remote_muid = 0x01234567_b28, .local_muid = midi2::ci::broadcast_muid};
@@ -357,7 +359,7 @@ std::vector<std::uint8_t> discovery_bytes() {
 TEST(UMPSysex7Writer, CreateMessage) {
   auto const [hdr, discovery] = discovery_message();
   std::vector<sent> messages;
-  writer_type<sysex7_traits> writer{sysex7_traits{.group = 5}, recorder<sysex7_traits>{messages}};
+  midi2::ump::sysex_writer writer{sysex7_traits{.group = 5}, recorder<sysex7_traits>{messages}};
   ASSERT_TRUE(midi2::ci::create_message(writer.out(), midi2::ci::trivial_sentinel{}, hdr, discovery).success);
   writer.flush();
 
@@ -371,7 +373,7 @@ TEST(UMPSysex7Writer, CreateMessage) {
 TEST(UMPSysex8Writer, CreateMessage) {
   auto const [hdr, discovery] = discovery_message();
   std::vector<sent> messages;
-  writer_type<sysex8_traits> writer{sysex8_traits{.group = 5}, recorder<sysex8_traits>{messages}};
+  midi2::ump::sysex_writer writer{sysex8_traits{.group = 5}, recorder<sysex8_traits>{messages}};
   // SysEx8 uses a 16-bit Manufacturer ID: Universal System Exclusive 0x7E becomes 0x00 0x7E.
   auto out = writer.out();
   *out++ = std::byte{0x00};

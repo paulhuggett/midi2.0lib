@@ -421,7 +421,7 @@ TEST_F(CIDispatcher, ResetAfterOverflow) {
   constexpr auto group = 0x01_u8;
   constexpr auto receiver_muid = midi2::ci::muid{0x012345EFU};
   constexpr header hdr{.device_id = 0x7F_b7, .version = 1_b7, .remote_muid = sender_muid_, .local_muid = receiver_muid};
-  std::vector<midi2::ci::b7> const text{decltype(config_)::buffer_size, 'a'_b7};
+  std::vector const text(decltype(config_)::buffer_size, 'a'_b7);
   midi2::ci::ack const ack{.original_id = 0x34_b7,
                            .status_code = 0x17_b7,
                            .status_data = 0x7F_b7,
@@ -517,7 +517,7 @@ TEST_F(CIDispatcher, AckMessageTooLong) {
   constexpr auto receiver_muid = midi2::ci::muid{0x012345EFU};
 
   constexpr auto text_length = decltype(config_)::buffer_size;
-  std::vector<midi2::ci::b7> text{text_length, 'a'_b7};
+  std::vector text(text_length, 'a'_b7);
 
   constexpr header hdr{.device_id = 0x7F_b7, .version = 1_b7, .remote_muid = sender_muid_, .local_muid = receiver_muid};
   midi2::ci::ack const ack{.original_id = 0x34_b7,

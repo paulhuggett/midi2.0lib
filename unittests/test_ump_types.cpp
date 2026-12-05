@@ -671,9 +671,8 @@ TEST(UMPTypesFlexDataSetChordName, TonicSharpsFlatsOutsideEnumerationIsInvalid) 
 TEST(UMPTypesFlexDataSetChordName, TonicSharpsFlatsDoubleFlatToDoubleSharpAreValid) {
   using midi2::ump::flex_data::note;
   using midi2::ump::flex_data::set_chord_name;
-  using midi2::ump::flex_data::sharps_flats;
-  for (auto const sf : {sharps_flats::double_flat, sharps_flats::flat, sharps_flats::natural, sharps_flats::sharp,
-                        sharps_flats::double_sharp}) {
+  using enum midi2::ump::flex_data::sharps_flats;
+  for (auto const sf : {double_flat, flat, natural, sharp, double_sharp}) {
     SCOPED_TRACE(std::to_underlying(sf));
     EXPECT_TRUE(midi2::ump::check(set_chord_name{}.group(0).tonic_sharps_flats(sf).chord_tonic(note::c)));
   }
