@@ -22,7 +22,6 @@
 #define MIDI2_CI_CREATE_MESSAGE_HPP
 
 #include <algorithm>
-#include <bit>
 #include <concepts>
 #include <cstddef>
 #include <cstring>
@@ -386,9 +385,7 @@ constexpr create_message_result<O> safe_copy(O first, S last, T const& t) {
     return {.out = std::move(first2), .success = false};
   }
   // There is: do the copy.
-  return {
-      .out = std::ranges::copy(std::bit_cast<std::byte const*>(&t), std::bit_cast<std::byte const*>(&t + 1), first).out,
-      .success = true};
+  return {.out = std::ranges::copy(std::as_bytes(std::span{&t, 1}), first).out, .success = true};
 }
 
 /// \brief Writes the fixed-size part of a packed message followed by its variable-length tail.
@@ -414,10 +411,7 @@ constexpr create_message_result<O> write_packed_with_tail(O first, S const last,
     return {.out = std::move(first2), .success = false};
   }
   first = std::ranges::copy(ptr, ptr + size, first).out;
-  return {.out = std::ranges::copy(
-                     std::span<std::byte const>{std::bit_cast<std::byte const*>(span.data()), span.size_bytes()}, first)
-                     .out,
-          .success = true};
+  return {.out = std::ranges::copy(std::as_bytes(span), first).out, .success = true};
 }
 
 /// \brief Writes a packed MIDI-CI message header.
