@@ -147,6 +147,7 @@ public:
 
 private:
   /// The value of 'pos_' when the MSB byte is next.
+  // NOLINTNEXTLINE(readability-identifier-naming): a private constant takes the '_' suffix.
   static constexpr auto msbs_byte_pos_ = 7U;
 
   std::uint8_t msbs_ = 0U;  ///< The most significant bits of the current group of bytes.
