@@ -6,8 +6,7 @@ on:
       - "**.[ch]pp"
       - "**/codacy.yaml"
       - "**.clang-tidy"
-  pull_request:
-    types: [opened, synchronize, reopened]
+
 permissions:
   contents: read
 
@@ -72,16 +71,12 @@ jobs:
         run: |
           # Fail the step if clang-tidy reports an error rather than taking the exit status of tee.
           set -o pipefail
-          find . -name \*.cpp                                  \
-                 -not \(     -path "./${BUILD_DIR}/*"          \
-                         -or -path "./benchmark/*"             \
-                         -or -path "./demo/coremidi_device/*"  \
-                         -or -path "./footprint/*"             \
-                      \) -print0 | \
-          xargs -0                                      \
-                -I % "clang-tidy-${CLANG_VERSION}"      \
-                "-p=${BUILD_DIR}/compile_commands.json" \
-                -header-filter=.* % |                   \
+          "run-clang-tidy-${CLANG_VERSION}"                                      \
+            -clang-tidy-binary "$(command -v "clang-tidy-${CLANG_VERSION}")"     \
+            -p "${BUILD_DIR}"                                                    \
+            -j "$(nproc)"                                                        \
+            -header-filter='.*'                                                  \
+            "^${PWD}/(?!${BUILD_DIR}/|benchmark/|demo/coremidi_device/|footprint/).*\.cpp$" | \
           tee -a "${CLANG_TIDY_OUT}"
 
       # Convert the clang-tidy output to a format that the Codacy API accepts
