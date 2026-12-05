@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 Paul Bowen-Huggett
 # SPDX-License-Identifier: MIT
 ignore:
+  - demo/**/*
   - docs/**/*
   - unittests/*
