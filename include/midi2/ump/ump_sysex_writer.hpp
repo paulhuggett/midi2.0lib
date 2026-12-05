@@ -233,10 +233,10 @@ public:
     } else if (size_ > 0U) {
       this->send<typename Traits::in_1_type>();
     }
-    started_ = false;
+    this->reset();
   }
 
-  /// Discards the buffered bytes without sending them. A sequence which has been started is not ended.
+  /// Discards any buffered bytes without sending them. A sequence which has been started is not ended.
   constexpr void reset() noexcept {
     size_ = 0U;
     started_ = false;
@@ -267,28 +267,28 @@ private:
       std::is_nothrow_invocable_v<Function&, typename Traits::end_type const&>;
 
   /// Adds a byte to the buffer. If the buffer is already full, its contents are sent first as a Start or Continue
-  /// message since \p b shows that they were not the last bytes of the sequence.
+  /// message.
   /// \param b  The byte to be added. Only the low Traits::data_bits bits may be set.
   constexpr void push(std::byte const b) noexcept(nothrow_function) {
     assert(std::to_integer<unsigned>(b) < (1U << Traits::data_bits) && "data byte is out of range");
-    if (size_ == buffer_.size()) {
+    if (size_ >= buffer_.size()) {
       if (started_) {
         this->send<typename Traits::continue_type>();
       } else {
         this->send<typename Traits::start_type>();
         started_ = true;
       }
+      size_ = 0U;
     }
     buffer_[size_] = std::to_integer<std::uint8_t>(b);
     ++size_;
   }
 
-  /// Sends the contents of the buffer as a message of type \p Message and empties the buffer.
+  /// Sends the contents of the buffer as a message of type \p Message.
   /// \tparam Message  One of the four message types defined by Traits.
-  template <typename Message> constexpr void send() noexcept(nothrow_function) {
+  template <typename Message> constexpr void send() const noexcept(nothrow_function) {
     auto message = Message{}.data(std::span{buffer_}.first(size_));
     traits_.prepare(message);
-    size_ = 0U;
     function_(std::as_const(message));
   }
 
