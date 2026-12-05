@@ -662,6 +662,7 @@ TEST(UMPTypesFlexDataSetKeySignature, AllSharpsFlatsValuesAreValid) {
 TEST(UMPTypesFlexDataSetChordName, TonicSharpsFlatsOutsideEnumerationIsInvalid) {
   using midi2::ump::flex_data::set_chord_name;
   using midi2::ump::flex_data::sharps_flats;
+  // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): the test needs a value outside the enumeration.
   auto const message = set_chord_name{}.group(0).tonic_sharps_flats(static_cast<sharps_flats>(3));
   EXPECT_FALSE(midi2::ump::check(message));
 }
