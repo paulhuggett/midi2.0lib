@@ -1,0 +1,156 @@
+name: Footprint
+
+# Measures the code and data size of midi2 in the small devices of the footprint/ project (see
+# docs/reference/footprint.rst) and writes the table to the run's summary page. On a pull request, the base branch is
+# measured too and the change for each device is shown.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  footprint:
+    name: Code and data size
+    runs-on: ubuntu-24.04
+    env:
+      # The published figures were made with this release of the Arm GNU Toolchain. A different compiler gives
+      # different figures, so change the version only with the figures in docs/reference/footprint.rst.
+      ARM_TOOLCHAIN_VERSION: 14.2.rel1
+      ARM_TOOLCHAIN_SHA256: 62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history and its tags, so that the report names the commit with git describe.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          cmake --version
+          python3 --version
+
+      - name: Install the Arm GNU Toolchain
+        run: |
+          archive="arm-gnu-toolchain-${ARM_TOOLCHAIN_VERSION}-x86_64-arm-none-eabi.tar.xz"
+          curl --proto =https --proto-redir =https --fail --silent --show-error --location --retry 3 \
+               --output "${RUNNER_TEMP}/${archive}" \
+               "https://developer.arm.com/-/media/Files/downloads/gnu/${ARM_TOOLCHAIN_VERSION}/binrel/${archive}"
+          echo "${ARM_TOOLCHAIN_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict
+          mkdir "${RUNNER_TEMP}/arm-gnu-toolchain"
+          tar -xJf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}/arm-gnu-toolchain" --strip-components=1
+          rm "${RUNNER_TEMP}/${archive}"
+          echo "${RUNNER_TEMP}/arm-gnu-toolchain/bin" >> "${GITHUB_PATH}"
+
+      # On the host, each device prints what it receives and sends; the tests check that the devices do their jobs.
+      - name: Host Configure
+        run: cmake -S footprint -B build-footprint-host -G Ninja
+
+      - name: Host Build
+        run: cmake --build build-footprint-host
+
+      - name: Host Test
+        run: ctest --test-dir build-footprint-host --output-on-failure
+
+      - name: Arm Configure
+        run: |
+          arm-none-eabi-g++ --version
+          cmake -S footprint -B build-footprint -G Ninja --toolchain arm-none-eabi.cmake
+
+      - name: Arm Build
+        run: cmake --build build-footprint
+
+      # Ninja's --quiet leaves only the report's own output, a Markdown table.
+      - name: Footprint Report
+        run: |
+          cmake --build build-footprint --target footprint-report -- --quiet | tee footprint.md
+          {
+            echo "## midi2 footprint"
+            echo
+            cat footprint.md
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      # The comparison with the base branch is for information: it doesn't fail the pull request.
+      - name: Checkout base branch
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Base Footprint Report
+        id: base
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          if [[ ! -f base/footprint/CMakeLists.txt ]]; then
+            echo "The base branch has no footprint project."
+            exit 0
+          fi
+          cmake -S base/footprint -B build-footprint-base -G Ninja --toolchain arm-none-eabi.cmake
+          cmake --build build-footprint-base
+          cmake --build build-footprint-base --target footprint-report -- --quiet | tee footprint-base.md
+
+      - name: Compare with base branch
+        if: github.event_name == 'pull_request' && steps.base.outcome == 'success'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          [[ -f footprint-base.md ]] || exit 0
+          python3 - footprint-base.md footprint.md >> "${GITHUB_STEP_SUMMARY}" <<'EOF'
+          import os
+          import sys
+          from pathlib import Path
+
+          def table(path):
+              """Returns {device: [flash, ram, stack]} from the report's Markdown table."""
+              rows = {}
+              for line in Path(path).read_text().splitlines():
+                  cells = [c.strip() for c in line.strip().strip("|").split("|")]
+                  if len(cells) == 4 and cells[1].isdigit():
+                      rows[cells[0]] = cells[1:]
+              return rows
+
+          def change(new, old):
+              if not (new.isdigit() and old.isdigit()):
+                  return new
+              delta = int(new) - int(old)
+              return f"{new} ({delta:+d})" if delta else new
+
+          base, head = table(sys.argv[1]), table(sys.argv[2])
+          print()
+          print(f"### Change from {os.environ['BASE_REF']} ({os.environ['BASE_SHA'][:7]})")
+          print()
+          print("| Device | Flash (bytes) | Static RAM (bytes) | Stack (bytes) |")
+          print("|---|---:|---:|---:|")
+          for device, values in head.items():
+              if device in base:
+                  cells = [change(new, old) for new, old in zip(values, base[device])]
+              else:
+                  cells = [f"{new} (new)" for new in values]
+              print(f"| {device} | {' | '.join(cells)} |")
+          for device in base.keys() - head.keys():
+              print(f"| {device} | removed | removed | removed |")
+          EOF
