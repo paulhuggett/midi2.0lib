@@ -43,7 +43,7 @@ struct ci_context {};
 
 struct ci_system : ci::dispatcher_backend::system_null<ci_context> {
   // Accept messages for this device's MUID. Messages sent to the broadcast MUID are always accepted.
-  static bool check_muid(ci_context&, std::uint8_t const group, ci::muid const m) {
+  [[nodiscard]] static bool check_muid(ci_context&, std::uint8_t const group, ci::muid const m) {
     return group == ci_group && m == my_muid;
   }
 };
@@ -103,7 +103,7 @@ struct sysex_in : backend::data64_null<synth_context> {
 
 struct stream_in : backend::stream_null<synth_context> {
   static void endpoint_discovery(synth_context&, stream::endpoint_discovery const& m) {
-    if ((m.filter() & 0x01U) != 0U) {  // Endpoint Info Notification requested
+    if (m.filter_requests(stream::endpoint_discovery::filter_mask::endpoint_info)) {
       send(stream::endpoint_info_notification{}
                .version_major(1U)
                .version_minor(1U)
@@ -113,7 +113,8 @@ struct stream_in : backend::stream_null<synth_context> {
     }
   }
   static void function_block_discovery(synth_context&, stream::function_block_discovery const& m) {
-    if ((m.block_num() == 0U || m.block_num() == 0xFFU) && (m.filter() & 0x01U) != 0U) {
+    if ((m.block_num() == 0U || m.block_num() == 0xFFU) &&
+        m.filter_requests(stream::function_block_discovery::filter_mask::info)) {
       send(stream::function_block_info_notification{}
                .block_active(1U)
                .block_num(0U)

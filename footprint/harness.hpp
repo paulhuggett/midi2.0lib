@@ -30,10 +30,10 @@ inline std::vector<std::uint8_t> host_bytes;
 inline std::size_t host_word_index = 0;
 inline std::size_t host_byte_index = 0;
 
-inline bool more_words() {
+[[nodiscard]] inline bool more_words() {
   return host_word_index < host_words.size();
 }
-inline bool more_bytes() {
+[[nodiscard]] inline bool more_bytes() {
   return host_byte_index < host_bytes.size();
 }
 inline std::uint32_t read_word() {

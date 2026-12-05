@@ -33,6 +33,9 @@ from pathlib import Path
 
 FLASH_SECTIONS = (".text", ".rodata", ".data", ".init_array", ".fini_array", ".ARM.exidx", ".ARM.extab")
 RAM_SECTIONS = (".data", ".bss", ".noinit")
+# A node and an edge of the call graph that GCC writes with -fcallgraph-info=su.
+NODE = re.compile(r'node: \{ title: "([^"]+)" label: "([^"]*)"')
+EDGE = re.compile(r'edge: \{ sourcename: "([^"]+)" targetname: "([^"]+)"')
 # The line of a call graph node's label which gives the function's stack use.
 STACK_USE = re.compile(r"(\d+) bytes \((static|dynamic|dynamic,bounded)\)")
 
@@ -84,39 +87,68 @@ def describe_commit(source_dir):
     return result.stdout.strip()
 
 
+def function_name(title):
+    """Returns the function's name from a call graph title, which may begin with a file name and a colon."""
+    return title.rsplit(":", 1)[-1]
+
+
+def stack_use(label):
+    """Returns the match for the stack use in a node's label, or None for a function defined elsewhere."""
+    # The label's lines are separated by the two characters \n.
+    return next(filter(None, map(STACK_USE.fullmatch, label.split("\\n"))), None)
+
+
+def read_nodes(text, frame, notes):
+    """Records the stack use of each function in a call graph file."""
+    for match in NODE.finditer(text):
+        name = function_name(match.group(1))
+        size = stack_use(match.group(2))
+        if not size:
+            frame.setdefault(name, 0)  # A function defined elsewhere, such as in the C library
+            continue
+        frame[name] = max(frame.get(name, 0), int(size.group(1)))
+        if size.group(2) != "static":
+            notes.add(f"{name} has a dynamically sized stack frame")
+
+
+def read_edges(text, calls):
+    """Records the functions that each function in a call graph file calls."""
+    for match in EDGE.finditer(text):
+        source, target = map(function_name, match.groups())
+        calls.setdefault(source, set()).add(target)
+
+
+def resolve_indirect_calls(frame, calls, notes):
+    """
+    Replaces each indirect call with the functions that it may reach.
+
+    The MIDI-CI dispatcher calls its own message handlers through a table of member function pointers. GCC can't
+    follow those calls, so assume that an indirect call may reach any of the dispatcher's member functions. Any other
+    indirect call makes the result a lower bound.
+    """
+    dispatcher_members = {f for f in frame if "13ci_dispatcherI" in f}
+    for source, targets in calls.items():
+        if "__indirect_call" not in targets:
+            continue
+        targets.discard("__indirect_call")
+        if dispatcher_members:
+            targets |= dispatcher_members - {source}
+        else:
+            notes.add(f"{source} makes an indirect call which isn't included")
+
+
 def load_call_graph(ci_files):
     """Returns the stack use of each function and the functions that each one calls."""
     frame, calls, notes = {}, {}, set()
     for ci in ci_files:
         text = ci.read_text(errors="replace")
-        for match in re.finditer(r'node: \{ title: "([^"]+)" label: "([^"]*)"', text):
-            name = match.group(1).rsplit(":", 1)[-1]
-            # The label's lines are separated by the two characters \n.
-            size = next(filter(None, map(STACK_USE.fullmatch, match.group(2).split("\\n"))), None)
-            if size:
-                frame[name] = max(frame.get(name, 0), int(size.group(1)))
-                if size.group(2) != "static":
-                    notes.add(f"{name} has a dynamically sized stack frame")
-            else:
-                frame.setdefault(name, 0)  # A function defined elsewhere, such as in the C library
-        for match in re.finditer(r'edge: \{ sourcename: "([^"]+)" targetname: "([^"]+)"', text):
-            source, target = (s.rsplit(":", 1)[-1] for s in match.groups())
-            calls.setdefault(source, set()).add(target)
-    # The MIDI-CI dispatcher calls its own message handlers through a table of member function pointers. GCC can't
-    # follow those calls, so assume that an indirect call may reach any of the dispatcher's member functions. Any other
-    # indirect call makes the result a lower bound.
-    dispatcher_members = {f for f in frame if "13ci_dispatcherI" in f}
-    for source, targets in calls.items():
-        if "__indirect_call" in targets:
-            targets.discard("__indirect_call")
-            if dispatcher_members:
-                targets |= dispatcher_members - {source}
-            else:
-                notes.add(f"{source} makes an indirect call which isn't included")
+        read_nodes(text, frame, notes)
+        read_edges(text, calls)
+    resolve_indirect_calls(frame, calls, notes)
     return frame, calls, notes
 
 
-def worst_stack(frame, calls, notes, root="main"):
+def worst_stack(frame, calls, root="main"):
     memo, active = {}, set()
 
     def depth(function):
@@ -161,7 +193,7 @@ def main():
         stack = "n/a"
         if have_stack:
             frame, calls, notes = load_call_graph(ci_files[name] + library_ci)
-            stack = str(worst_stack(frame, calls, notes))
+            stack = str(worst_stack(frame, calls))
             all_notes |= notes
         print(f"| {name} | {flash - base_flash} | {ram - base_ram} | {stack} |")
     print()
