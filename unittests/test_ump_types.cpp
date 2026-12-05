@@ -1609,6 +1609,12 @@ TEST(UMPTypesDeviceIdentity, SwRevisionFromTransformedRange) {
       src | std::views::transform([](std::byte const b) { return std::to_integer<std::uint8_t>(b); }));
   EXPECT_THAT(message.sw_revision(), testing::ElementsAre(0x0A, 0x0B, 0, 0));
 }
+// A temporary container is moved into the view from which values are read.
+TEST(UMPTypesDeviceIdentity, SwRevisionFromTemporaryContainer) {
+  using device_identity_notification = midi2::ump::stream::device_identity_notification;
+  auto const message = device_identity_notification{}.sw_revision(std::vector<std::uint8_t>{0x11, 0x22, 0x33});
+  EXPECT_THAT(message.sw_revision(), testing::ElementsAre(0x11, 0x22, 0x33, 0));
+}
 TEST(UMPTypesDeviceIdentity, SwRevisionIteratorSentinel) {
   using device_identity_notification = midi2::ump::stream::device_identity_notification;
   constexpr std::array<std::uint8_t, 4> src{4, 3, 2, 1};
@@ -1640,6 +1646,12 @@ TEST(UMPTypesDeviceIdentity, DevManufSysexIdFromRange) {
   constexpr std::array<std::uint8_t, 3> src{0x00, 0x20, 0x29};
   auto const message = device_identity_notification{}.dev_manuf_sysex_id(src);
   EXPECT_THAT(message.dev_manuf_sysex_id(), testing::ElementsAreArray(src));
+}
+// Only as many values as the field holds are read, so an unbounded range can be used.
+TEST(UMPTypesDeviceIdentity, DevManufSysexIdFromUnboundedRange) {
+  using device_identity_notification = midi2::ump::stream::device_identity_notification;
+  auto const message = device_identity_notification{}.dev_manuf_sysex_id(std::views::iota(0x40));
+  EXPECT_THAT(message.dev_manuf_sysex_id(), testing::ElementsAre(0x40, 0x41, 0x42));
 }
 TEST(UMPTypesDeviceIdentity, DevManufSysexIdIteratorSentinel) {
   using device_identity_notification = midi2::ump::stream::device_identity_notification;
