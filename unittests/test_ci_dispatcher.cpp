@@ -281,6 +281,27 @@ TEST_F(CIDispatcher, DiscoveryV2) {
   this->dispatch_ci(0xFF_u8, hdr, discovery);
 }
 // NOLINTNEXTLINE
+TEST_F(CIDispatcher, DiscoveryReplyV1) {
+  constexpr auto manufacturer = std::array{0x12_b, 0x23_b, 0x34_b};
+  constexpr auto version = std::array{0x7E_b, 0x6C_b, 0x5A_b, 0x48_b};
+
+  constexpr header hdr{.device_id = 0x7F_b7,
+                       .version = 1_b7,
+                       .remote_muid = midi2::ci::muid{0U},
+                       .local_muid = midi2::ci::broadcast_muid};
+  // A version 1 message has no output path ID or function block, so the dispatcher reports both as 0.
+  constexpr midi2::ci::discovery_reply reply{.manufacturer = from_byte_array(manufacturer),
+                                             .family = 0x33F9_b14,
+                                             .model = 0x014D_b14,
+                                             .version = from_byte_array(version),
+                                             .capability = 0x7F_b7,
+                                             .max_sysex_size = 0xFF_b28,
+                                             .output_path_id = 0_b7,
+                                             .function_block = 0_b7};
+  EXPECT_CALL(config_.management, discovery_reply(config_.context, hdr, reply)).Times(1);
+  this->dispatch_ci(0xFF_u8, hdr, reply);
+}
+// NOLINTNEXTLINE
 TEST_F(CIDispatcher, DiscoveryReplyV2) {
   constexpr auto device_id = 0x7F_b7;
   constexpr auto manufacturer = std::array{0x12_b, 0x23_b, 0x34_b};
@@ -727,12 +748,52 @@ TEST_F(CIDispatcher, ProfileOn) {
   this->dispatch_ci(group, hdr, on);
 }
 // NOLINTNEXTLINE
+TEST_F(CIDispatcher, ProfileOnV1) {
+  using midi2::ci::profile_configuration::profile;
+  constexpr auto group = 0x01_u8;
+
+  constexpr header hdr{
+      .device_id = 0x0F_b7,
+      .version = 1_b7,
+      .remote_muid = sender_muid_,
+      .local_muid = destination_muid_,
+  };
+  // A version 1 message has no channel count, so the dispatcher reports it as 0.
+  constexpr midi2::ci::profile_configuration::on on{
+      .pid = profile{0x12_b7, 0x23_b7, 0x34_b7, 0x45_b7, 0x56_b7},
+      .num_channels = 0_b14,
+  };
+
+  EXPECT_CALL(config_.system, check_muid(config_.context, group, destination_muid_)).WillRepeatedly(Return(true));
+  EXPECT_CALL(config_.profile, on(config_.context, hdr, on)).Times(1);
+
+  this->dispatch_ci(group, hdr, on);
+}
+// NOLINTNEXTLINE
 TEST_F(CIDispatcher, ProfileOff) {
   using midi2::ci::profile_configuration::profile;
   constexpr auto group = 0x01_u8;
   constexpr header hdr{
       .device_id = 0x0F_b7,
       .version = 2_b7,
+      .remote_muid = sender_muid_,
+      .local_muid = destination_muid_,
+  };
+  constexpr auto off =
+      midi2::ci::profile_configuration::off{.pid = profile{0x12_b7, 0x23_b7, 0x34_b7, 0x45_b7, 0x56_b7}};
+
+  EXPECT_CALL(config_.system, check_muid(config_.context, group, destination_muid_)).WillRepeatedly(Return(true));
+  EXPECT_CALL(config_.profile, off(config_.context, hdr, off)).Times(1);
+
+  this->dispatch_ci(group, hdr, off);
+}
+// NOLINTNEXTLINE
+TEST_F(CIDispatcher, ProfileOffV1) {
+  using midi2::ci::profile_configuration::profile;
+  constexpr auto group = 0x01_u8;
+  constexpr header hdr{
+      .device_id = 0x0F_b7,
+      .version = 1_b7,
       .remote_muid = sender_muid_,
       .local_muid = destination_muid_,
   };
@@ -763,6 +824,25 @@ TEST_F(CIDispatcher, ProfileEnabled) {
   this->dispatch_ci(0x01_u8, hdr, enabled);
 }
 // NOLINTNEXTLINE
+TEST_F(CIDispatcher, ProfileEnabledV1) {
+  using midi2::ci::profile_configuration::profile;
+  constexpr header hdr{
+      .device_id = 0x0F_b7,
+      .version = 1_b7,
+      .remote_muid = sender_muid_,
+      .local_muid = broadcast_muid,
+  };
+  // A version 1 message has no channel count, so the dispatcher reports it as 0.
+  constexpr midi2::ci::profile_configuration::enabled enabled{
+      .pid = profile{0x12_b7, 0x23_b7, 0x34_b7, 0x45_b7, 0x56_b7},
+      .num_channels = 0_b14,
+  };
+
+  EXPECT_CALL(config_.profile, enabled(config_.context, hdr, enabled)).Times(1);
+
+  this->dispatch_ci(0x01_u8, hdr, enabled);
+}
+// NOLINTNEXTLINE
 TEST_F(CIDispatcher, ProfileDisabled) {
   using midi2::ci::profile_configuration::profile;
   constexpr header hdr{
@@ -774,6 +854,24 @@ TEST_F(CIDispatcher, ProfileDisabled) {
   constexpr midi2::ci::profile_configuration::disabled disabled{
       .pid = profile{0x12_b7, 0x23_b7, 0x34_b7, 0x45_b7, 0x56_b7},
       .num_channels = 0x123_b14,
+  };
+  EXPECT_CALL(config_.profile, disabled(config_.context, hdr, disabled)).Times(1);
+
+  this->dispatch_ci(0x01_u8, hdr, disabled);
+}
+// NOLINTNEXTLINE
+TEST_F(CIDispatcher, ProfileDisabledV1) {
+  using midi2::ci::profile_configuration::profile;
+  constexpr header hdr{
+      .device_id = 0x0F_b7,
+      .version = 1_b7,
+      .remote_muid = sender_muid_,
+      .local_muid = broadcast_muid,
+  };
+  // A version 1 message has no channel count, so the dispatcher reports it as 0.
+  constexpr midi2::ci::profile_configuration::disabled disabled{
+      .pid = profile{0x12_b7, 0x23_b7, 0x34_b7, 0x45_b7, 0x56_b7},
+      .num_channels = 0_b14,
   };
   EXPECT_CALL(config_.profile, disabled(config_.context, hdr, disabled)).Times(1);
 
@@ -821,6 +919,26 @@ TEST_F(CIDispatcher, PropertyExchangeCapabilities) {
   this->dispatch_ci(group, hdr, caps);
 }
 // NOLINTNEXTLINE
+TEST_F(CIDispatcher, PropertyExchangeCapabilitiesV1) {
+  constexpr auto group = 0x01_u8;
+  constexpr header hdr{
+      .device_id = 0x0F_b7,
+      .version = 1_b7,
+      .remote_muid = sender_muid_,
+      .local_muid = destination_muid_,
+  };
+  // A version 1 message has no major or minor version, so the dispatcher reports both as 0.
+  constexpr midi2::ci::property_exchange::capabilities caps{
+      .num_simultaneous = 2_b7,
+      .major_version = 0_b7,
+      .minor_version = 0_b7,
+  };
+  EXPECT_CALL(config_.system, check_muid(config_.context, group, destination_muid_)).WillRepeatedly(Return(true));
+  EXPECT_CALL(config_.property_exchange, capabilities(config_.context, hdr, caps)).Times(1);
+
+  this->dispatch_ci(group, hdr, caps);
+}
+// NOLINTNEXTLINE
 TEST_F(CIDispatcher, PropertyExchangeCapabilitiesReply) {
   constexpr auto group = 0x01_u8;
 
@@ -834,6 +952,27 @@ TEST_F(CIDispatcher, PropertyExchangeCapabilitiesReply) {
       .num_simultaneous = 2_b7,
       .major_version = 3_b7,
       .minor_version = 4_b7,
+  };
+  EXPECT_CALL(config_.system, check_muid(config_.context, group, destination_muid_)).WillRepeatedly(Return(true));
+  EXPECT_CALL(config_.property_exchange, capabilities_reply(config_.context, hdr, caps)).Times(1);
+
+  this->dispatch_ci(group, hdr, caps);
+}
+// NOLINTNEXTLINE
+TEST_F(CIDispatcher, PropertyExchangeCapabilitiesReplyV1) {
+  constexpr auto group = 0x01_u8;
+
+  constexpr header hdr{
+      .device_id = 0x0F_b7,
+      .version = 1_b7,
+      .remote_muid = sender_muid_,
+      .local_muid = destination_muid_,
+  };
+  // A version 1 message has no major or minor version, so the dispatcher reports both as 0.
+  constexpr midi2::ci::property_exchange::capabilities_reply caps{
+      .num_simultaneous = 2_b7,
+      .major_version = 0_b7,
+      .minor_version = 0_b7,
   };
   EXPECT_CALL(config_.system, check_muid(config_.context, group, destination_muid_)).WillRepeatedly(Return(true));
   EXPECT_CALL(config_.property_exchange, capabilities_reply(config_.context, hdr, caps)).Times(1);
