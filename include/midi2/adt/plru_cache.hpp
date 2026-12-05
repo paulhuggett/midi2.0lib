@@ -646,6 +646,7 @@ public:
   [[nodiscard]] static constexpr std::size_t way(key_type key) noexcept { return (key >> set_bits_) & (Ways - 1U); }
 
 private:
+  // NOLINTNEXTLINE(readability-identifier-naming): a private constant takes the '_' suffix.
   static constexpr unsigned set_bits_ = std::bit_width(Sets - 1U);
   using ways_type = details::cache_set<key_type, mapped_type, set_bits_, ways>;
   std::array<ways_type, Sets> sets_{};
