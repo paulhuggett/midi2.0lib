@@ -317,6 +317,7 @@ public:
   template <adt::bit_range_type Field, typename Enumeration>
     requires(std::is_enum_v<Enumeration>)
   [[nodiscard]] constexpr Enumeration get_enum_field() const noexcept {
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): a field may hold a value that isn't an enumerator.
     return static_cast<Enumeration>(this->get_enum_field_raw<Field, Enumeration>());
   }
 
@@ -8978,6 +8979,7 @@ enum class sharps_flats : std::int8_t { MIDI2_SHARPS_FLATS };
 #define MIDI2_X(a, b) \
   case b: return true;
   switch (v) {
+    // NOLINTNEXTLINE(bugprone-branch-clone): each valid value has its own case, and they all return true.
     MIDI2_SHARPS_FLATS
   default: return false;
   }
@@ -9048,6 +9050,7 @@ enum class note : std::int8_t { MIDI2_NOTE };
 #define MIDI2_X(a, b) \
   case b: return true;
   switch (v) {
+    // NOLINTNEXTLINE(bugprone-branch-clone): each valid value has its own case, and they all return true.
     MIDI2_NOTE
   default: return false;
   }
@@ -9154,6 +9157,7 @@ enum class chord_type : std::uint8_t { MIDI2_CHORD_TYPE };
 #define MIDI2_X(a, b) \
   case b: return true;
   switch (v) {
+    // NOLINTNEXTLINE(bugprone-branch-clone): each valid value has its own case, and they all return true.
     MIDI2_CHORD_TYPE
   default: return false;
   }

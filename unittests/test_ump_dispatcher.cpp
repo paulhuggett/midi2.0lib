@@ -1147,6 +1147,7 @@ TEST_F(UMPDispatcherFlexData, PerformanceTextReservedAddressIsUnknown) {
 // NOLINTNEXTLINE
 TEST_F(UMPDispatcherFlexData, SetKeySignatureInvalidTonicNoteIsUnknown) {
   using midi2::ump::flex_data::note;
+  // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): the test needs an invalid note.
   this->expect_unknown(midi2::ump::flex_data::set_key_signature{}.address(0).tonic_note(static_cast<note>(-1)));
 }
 // NOLINTNEXTLINE
@@ -1160,6 +1161,7 @@ TEST_F(UMPDispatcherFlexData, SetChordNameReservedTonicSharpsFlatsIsUnknown) {
 // NOLINTNEXTLINE
 TEST_F(UMPDispatcherFlexData, SetChordNameInvalidBassNoteIsUnknown) {
   using midi2::ump::flex_data::note;
+  // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): the test needs an invalid note.
   this->expect_unknown(midi2::ump::flex_data::set_chord_name{}.chord_tonic(note::e).bass_note(static_cast<note>(-1)));
 }
 

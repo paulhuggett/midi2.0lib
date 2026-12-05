@@ -223,6 +223,7 @@ public:
   constexpr void reset() noexcept(!pe_stream) {
     this->abandon_stream();
     count_ = header_size;
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange): a placeholder until the message header is read.
     type_ = static_cast<message>(0x00);
     consumer_ = &ci_dispatcher::header;
     pos_ = 0;
