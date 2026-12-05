@@ -34,7 +34,10 @@ int main() {
   // Change one field and send the message again.
   non.note(64);
   std::cout << "2 words: ";
-  midi2::ump::apply(non, transmit);
+  if (std::error_code const err = midi2::ump::apply(non, transmit)) {
+    std::cerr << "transmit failed: " << err.message() << '\n';
+    return 1;
+  }
   std::cout << '\n';
 
   // The words can also be reached as the elements of a tuple.
@@ -44,6 +47,9 @@ int main() {
   // A MIDI 1.0 Channel Voice message is a single word.
   auto const pc = midi2::ump::m1cvm::program_change{}.group(0).channel(2).program(5);
   std::cout << "1 word: ";
-  midi2::ump::apply(pc, transmit);
+  if (std::error_code const err = midi2::ump::apply(pc, transmit)) {
+    std::cerr << "transmit failed: " << err.message() << '\n';
+    return 1;
+  }
   std::cout << '\n';
 }

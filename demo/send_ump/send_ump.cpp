@@ -11,6 +11,7 @@
 #include <array>
 #include <concepts>
 #include <cstdint>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <ranges>
@@ -67,7 +68,11 @@ int main() {
   constexpr auto channel = std::uint8_t{1U};
 
   std::cout << "Program change: ";
-  midi2::ump::apply(midi2::ump::m1cvm::program_change{}.group(group).channel(channel).program(42U), transmit);
+  if (auto const err =
+          midi2::ump::apply(midi2::ump::m1cvm::program_change{}.group(group).channel(channel).program(42U), transmit)) {
+    std::cerr << "Program change failed: " << err.message() << '\n';
+    return EXIT_FAILURE;
+  }
   std::cout << '\n';
 
   constexpr auto velocity = std::uint16_t{10000U};
@@ -75,12 +80,15 @@ int main() {
   for (auto const note : notes) {
     std::cout << "Note on: ";
     if (auto const err = send_note_on(group, channel, note, velocity)) {
-      // In this example, send_note_on() will never fail because transmit() always returns
-      // success.
+      std::cerr << "Note on failed: " << err.message() << '\n';
+      return EXIT_FAILURE;
     }
     std::cout << '\n';
   }
 
-  notes_off(notes, group, channel, velocity);
+  if (auto const err = notes_off(notes, group, channel, velocity)) {
+    std::cerr << "Note off failed: " << err.message() << '\n';
+    return EXIT_FAILURE;
+  }
   std::cout << '\n';
 }
