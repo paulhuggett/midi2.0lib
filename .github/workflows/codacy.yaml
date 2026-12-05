@@ -76,6 +76,7 @@ jobs:
             -p "${BUILD_DIR}"                                                    \
             -j "$(nproc)"                                                        \
             -header-filter='.*'                                                  \
+            -exclude-header-filter="^${PWD}/${BUILD_DIR}/"                       \
             "^${PWD}/(?!${BUILD_DIR}/|benchmark/|demo/coremidi_device/|footprint/).*\.cpp$" | \
           tee -a "${CLANG_TIDY_OUT}"
 

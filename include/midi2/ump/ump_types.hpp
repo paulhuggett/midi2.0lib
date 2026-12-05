@@ -5873,10 +5873,12 @@ public:
   /// \param proj  A projection applied to each element of the range.
   /// \returns *this
   template <std::ranges::input_range Range, typename Proj = std::identity>
-    requires std::is_integral_v<::midi2::ump::details::projected_value_t<Range, Proj>>
+    requires std::ranges::viewable_range<Range> &&
+             std::is_integral_v<::midi2::ump::details::projected_value_t<Range, Proj>>
   constexpr device_identity_notification& dev_manuf_sysex_id(Range&& range, Proj proj = {}) {
+    auto view = std::views::all(std::forward<Range>(range));
     ::midi2::ump::details::set_fields<7, 3>(
-        std::ranges::begin(range), std::ranges::end(range), proj,
+        std::ranges::begin(view), std::ranges::end(view), proj,
         [this](std::size_t const index, adt::uinteger_t<7> const v) { this->dev_manuf_sysex_id(index, v); });
     return *this;
   }
@@ -5944,10 +5946,12 @@ public:
   /// \param proj  A projection applied to each element of the range.
   /// \returns *this
   template <std::ranges::input_range Range, typename Proj = std::identity>
-    requires std::is_integral_v<::midi2::ump::details::projected_value_t<Range, Proj>>
+    requires std::ranges::viewable_range<Range> &&
+             std::is_integral_v<::midi2::ump::details::projected_value_t<Range, Proj>>
   constexpr device_identity_notification& sw_revision(Range&& range, Proj proj = {}) {
+    auto view = std::views::all(std::forward<Range>(range));
     ::midi2::ump::details::set_fields<7, 4>(
-        std::ranges::begin(range), std::ranges::end(range), proj,
+        std::ranges::begin(view), std::ranges::end(view), proj,
         [this](std::size_t const index, adt::uinteger_t<7> const v) { this->sw_revision(index, v); });
     return *this;
   }
