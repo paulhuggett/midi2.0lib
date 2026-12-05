@@ -534,10 +534,10 @@ template <typename T> inline constexpr std::size_t max_size_v = max_size<T>::val
 /// \param word  The name of the word class (for example, word0) in which the field is declared.
 /// \param field  The name of the field.
 /// \param result_type  The type of the message class.
-#define MIDI2_UMP_SETTER(word, field, result_type)                                           \
-  constexpr result_type& field(adt::uinteger_t<word::field::bits::value> const v) noexcept { \
-    std::get<word>(words_).template set<typename word::field>(v);                            \
-    return *this;                                                                            \
+#define MIDI2_UMP_SETTER(word, field, result_type) /* NOLINTNEXTLINE(bugprone-macro-parentheses) */ \
+  constexpr result_type& field(adt::uinteger_t<word::field::bits::value> const v) noexcept {        \
+    std::get<word>(words_).template set<typename word::field>(v);                                   \
+    return *this;                                                                                   \
   }
 /// Creates a "setter" member function for an enumerated field of one of the words of a UMP message class. The
 /// function has the same name as the field and returns a reference to the message object.
@@ -545,10 +545,10 @@ template <typename T> inline constexpr std::size_t max_size_v = max_size<T>::val
 /// \param field  The name of the field.
 /// \param enumeration  The enumeration type of the field.
 /// \param result_type  The type of the message class.
-#define MIDI2_UMP_SETTER_ENUM(word, field, enumeration, result_type)                      \
-  constexpr result_type& field(enum enumeration const v) noexcept {                       \
-    std::get<word>(words_).template set_enum_field<typename word::field, enumeration>(v); \
-    return *this;                                                                         \
+#define MIDI2_UMP_SETTER_ENUM(word, field, enumeration, result_type) /* NOLINTNEXTLINE(bugprone-macro-parentheses) */ \
+  constexpr result_type& field(enum enumeration const v) noexcept {                                                   \
+    std::get<word>(words_).template set_enum_field<typename word::field, enumeration>(v);                             \
+    return *this;                                                                                                     \
   }
 
 /// Creates both "getter" and "setter" member functions for a field of one of the words of a UMP message class.
@@ -587,11 +587,11 @@ template <typename T> inline constexpr std::size_t max_size_v = max_size<T>::val
 /// std::uint32_t with a size equal to the number of words in the message. The constructor initialises the message from
 /// the span and, in a debug build, asserts that every word of the message is valid (that is, that each word's check()
 /// member function returns true).
-#define MIDI2_SPAN_CTOR(group, message)                                            \
-  constexpr ::midi2::ump::group::message::message(                                 \
-      ::std::span<::std::uint32_t, ::std::tuple_size_v<message>> const m) noexcept \
-      : words_{span_to_tuple(m)} {                                                 \
-    assert(::midi2::ump::check<message>(m));                                       \
+#define MIDI2_SPAN_CTOR(group, message)                                                 \
+  constexpr ::midi2::ump::group::message::message(                                      \
+      ::std::span<::std::uint32_t, ::std::tuple_size<message>::value> const m) noexcept \
+      : words_{span_to_tuple(m)} {                                                      \
+    assert(::midi2::ump::check<message>(m));                                            \
   }
 
 namespace midi2::ump {
