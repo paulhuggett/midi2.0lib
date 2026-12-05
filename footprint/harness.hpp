@@ -65,7 +65,7 @@ inline void voice(char const* const what, unsigned const a, unsigned const b, un
 [[nodiscard]] inline std::byte read_byte() {
   return std::byte{*reinterpret_cast<std::uint8_t volatile*>(0x40000004)};
 }
-[[nodiscard]] inline void write_word(std::uint32_t const w) {
+inline void write_word(std::uint32_t const w) {
   *reinterpret_cast<std::uint32_t volatile*>(0x40000008) = w;
 }
 // Register numbers for the "synth engine".

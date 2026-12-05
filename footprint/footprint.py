@@ -8,7 +8,8 @@
 # SPDX-License-Identifier: MIT
 #
 # ===----------------------------------------------------------------------------------=== #
-"""Reports the code and data size of the footprint programs. See docs/reference/footprint.rst.
+"""
+Reports the code and data size of the footprint programs. See docs/reference/footprint.rst.
 
 Run by the footprint-report target in footprint/CMakeLists.txt. For each device it prints:
 
@@ -25,7 +26,8 @@ from git, which names the commit.
 import argparse
 import re
 import struct
-import subprocess
+# Used only to run git describe, with fixed arguments and no shell.
+import subprocess  # nosec B404
 import sys
 from pathlib import Path
 
@@ -36,8 +38,12 @@ STACK_USE = re.compile(r"(\d+) bytes \((static|dynamic|dynamic,bounded)\)")
 
 
 def read_sections(elf):
-    """Returns {name: contents} for each section of a 32-bit little-endian ELF file. The contents of a section which
-    occupies no space in the file, such as .bss, are given as zero bytes of the section's size."""
+    """
+    Returns {name: contents} for each section of a 32-bit little-endian ELF file.
+
+    The contents of a section which occupies no space in the file, such as .bss, are given as zero bytes of the
+    section's size.
+    """
     data = Path(elf).read_bytes()
     if data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:  # EI_CLASS = ELFCLASS32, EI_DATA = ELFDATA2LSB
         raise ValueError(f"{elf} is not a 32-bit little-endian ELF file")
@@ -69,11 +75,13 @@ def compilers(sections):
 
 def describe_commit(source_dir):
     """Names the commit of the source directory, or returns "unknown"."""
+    command = ["git", "describe", "--always", "--dirty", "--tags"]
     try:
-        command = ["git", "describe", "--always", "--dirty", "--tags"]
-        return subprocess.run(command, cwd=source_dir, capture_output=True, text=True, check=True).stdout.strip()
+        # The command and its arguments are fixed, and no shell is used, so nothing from outside can be executed.
+        result = subprocess.run(command, cwd=source_dir, capture_output=True, text=True, check=True)  # nosec B603
     except (subprocess.CalledProcessError, FileNotFoundError, NotADirectoryError):
         return "unknown"
+    return result.stdout.strip()
 
 
 def load_call_graph(ci_files):
@@ -126,7 +134,7 @@ def worst_stack(frame, calls, notes, root="main"):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__.strip(), formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build-dir", required=True, type=Path)
     parser.add_argument("--source-dir", required=True, type=Path)
     parser.add_argument("--settings", required=True, help="A description of the CPU and options")
