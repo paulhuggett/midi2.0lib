@@ -16,7 +16,6 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cassert>
 #include <compare>
 #include <concepts>
@@ -807,7 +806,7 @@ struct endpoint_reply_v1 {
   /// \brief Length of the following information data (LSB first).
   byte_array<2> data_length;
   // Don't be tempted to change to std::array<>. MSVC's iterator checks will trip.
-  std::byte data[1];  ///< Information data: an array of size given by data_length
+  b7 data[1];  ///< Information data: an array of size given by data_length
 };
 static_assert(offsetof(endpoint_reply_v1, status) == 0);
 static_assert(offsetof(endpoint_reply_v1, data_length) == 1);
@@ -847,12 +846,12 @@ struct endpoint_reply {
 
 constexpr endpoint_reply endpoint_reply::make(packed::endpoint_reply_v1 const& other) noexcept {
   return {.status = details::from_le7(other.status),
-          .information{std::bit_cast<b7 const*>(&other.data[0]), details::from_le7(other.data_length).get()}};
+          .information = std::span<b7 const>{std::begin(other.data), details::from_le7(other.data_length).get()}};
 }
 constexpr endpoint_reply::operator packed::endpoint_reply_v1() const noexcept {
   return {.status = details::to_le7(status),
           .data_length = details::to_le7(static_cast<b14>(information.size())),
-          .data = {std::byte{0U}}};
+          .data = {b7{0U}}};
 }
 
 //*  _              _ _    _      _         __  __ _   _ ___ ___   *

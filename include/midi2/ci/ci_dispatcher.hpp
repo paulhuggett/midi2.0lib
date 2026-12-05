@@ -265,6 +265,27 @@ private:
   std::array<std::byte, config_type::buffer_size> buffer_{};
   unsigned pos_ = 0;
 
+  /// \brief Returns a pointer to an object of type \p T which starts \p offset bytes into the message buffer.
+  ///
+  /// The buffer holds the bytes of the message received so far. This function views some of those bytes as one of the
+  /// packed (on-the-wire) message types. Where the standard library provides std::start_lifetime_as(), it is used to
+  /// create the object; otherwise, the address of the bytes is cast to a pointer to \p T.
+  ///
+  /// \tparam T  A packed message type: trivially copyable, with an alignment of 1.
+  /// \param offset  The offset of the object from the start of the buffer, in bytes.
+  /// \returns A pointer to the object.
+  template <typename T>
+    requires(std::is_trivially_copyable_v<T> && alignof(T) == 1)
+  [[nodiscard]] T const* buffer_as(std::size_t const offset = 0) const noexcept {
+    assert(offset <= buffer_.size());
+#if defined(__cpp_lib_start_lifetime_as) && __cpp_lib_start_lifetime_as >= 202207L
+    return std::start_lifetime_as<T>(buffer_.data() + offset);
+#else
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the buffer holds a packed message.
+    return reinterpret_cast<T const*>(buffer_.data() + offset);
+#endif
+  }
+
   // The number of bytes of the header or property data of a streamed Property Exchange message which are yet to be
   // received.
   std::uint16_t stream_remaining_ = 0;
@@ -425,7 +446,7 @@ constexpr void ci_dispatcher<Config>::header() {
       message_dispatch_info{message::nak, sizeof(packed::nak_v1), offsetof(packed::nak_v2, message),
                             &ci_dispatcher::nak},
   };
-  auto const* const h = reinterpret_cast<packed::header const*>(buffer_.data());
+  auto const* const h = this->buffer_as<packed::header>();
   type_ = static_cast<message>(h->sub_id_2);
   header_.version = to_underlying(h->version);
   header_.remote_muid = details::from_le7(h->source_muid);
@@ -471,9 +492,9 @@ void ci_dispatcher<Config>::discovery() {
     c.management.discovery(c.context, header_, discovery::make(*v));
   };
   if (header_.version == b7{1U}) {
-    handler(reinterpret_cast<packed::discovery_v1 const*>(buffer_.data()));
+    handler(this->buffer_as<packed::discovery_v1>());
   } else {
-    handler(reinterpret_cast<packed::discovery_v2 const*>(buffer_.data()));
+    handler(this->buffer_as<packed::discovery_v2>());
   }
   consumer_ = &ci_dispatcher::discard;
 }
@@ -489,9 +510,9 @@ void ci_dispatcher<Config>::discovery_reply() {
     c.management.discovery_reply(c.context, header_, discovery_reply::make(*v));
   };
   if (header_.version == b7{1U}) {
-    handler(reinterpret_cast<packed::discovery_reply_v1 const*>(buffer_.data()));
+    handler(this->buffer_as<packed::discovery_reply_v1>());
   } else {
-    handler(reinterpret_cast<packed::discovery_reply_v2 const*>(buffer_.data()));
+    handler(this->buffer_as<packed::discovery_reply_v2>());
   }
   consumer_ = &ci_dispatcher::discard;
 }
@@ -503,8 +524,7 @@ template <typename Config>
 void ci_dispatcher<Config>::invalidate_muid() {
   using type = packed::invalidate_muid_v1;
   auto& c = this->config();
-  c.management.invalidate_muid(c.context, header_,
-                               invalidate_muid::make(*reinterpret_cast<type const*>(buffer_.data())));
+  c.management.invalidate_muid(c.context, header_, invalidate_muid::make(*this->buffer_as<type>()));
   consumer_ = &ci_dispatcher::discard;
 }
 
@@ -513,7 +533,7 @@ void ci_dispatcher<Config>::invalidate_muid() {
 template <typename Config>
   requires ci_dispatcher_config<std::unwrap_reference_t<Config>>
 void ci_dispatcher<Config>::ack() {
-  auto const* const ptr = reinterpret_cast<packed::ack_v1 const*>(buffer_.data());
+  auto const* const ptr = this->buffer_as<packed::ack_v1>();
   auto const message_length = details::from_le7(ptr->message_length).get();
   if (pos_ == offsetof(packed::ack_v1, message) && message_length > 0U) {
     // We've got the fixed-size part of the message. Now wait for the variable-length message buffer.
@@ -541,11 +561,11 @@ void ci_dispatcher<Config>::nak() {
   };
   if (header_.version == b7{1U}) {
     assert(pos_ == sizeof(v1_type));
-    handler(*reinterpret_cast<v1_type const*>(buffer_.data()));
+    handler(*this->buffer_as<v1_type>());
     return;
   }
 
-  auto const* const v2ptr = reinterpret_cast<v2_type const*>(buffer_.data());
+  auto const* const v2ptr = this->buffer_as<v2_type>();
   auto const message_length = details::from_le7(v2ptr->message_length).get();
   if (pos_ == offsetof(ci::packed::nak_v2, message) && message_length > 0) {
     count_ = message_length;
@@ -563,7 +583,7 @@ void ci_dispatcher<Config>::endpoint() {
   using type = ci::packed::endpoint_v1;
   assert(pos_ == sizeof(type));
   auto& c = this->config();
-  c.management.endpoint(c.context, header_, ci::endpoint::make(*reinterpret_cast<type const*>(buffer_.data())));
+  c.management.endpoint(c.context, header_, ci::endpoint::make(*this->buffer_as<type>()));
   consumer_ = &ci_dispatcher::discard;
 }
 
@@ -573,7 +593,7 @@ template <typename Config>
   requires ci_dispatcher_config<std::unwrap_reference_t<Config>>
 void ci_dispatcher<Config>::endpoint_reply() {
   using type = ci::packed::endpoint_reply_v1;
-  auto const* const ptr = reinterpret_cast<type const*>(buffer_.data());
+  auto const* const ptr = this->buffer_as<type>();
   auto const data_length = details::from_le7(ptr->data_length).get();
   if (pos_ == offsetof(type, data) && data_length > 0) {
     // We've got the basic structure. Now get the variable length data array.
@@ -603,7 +623,7 @@ template <typename Config>
 void ci_dispatcher<Config>::profile_inquiry_reply() {
   using pt1_type = ci::profile_configuration::packed::inquiry_reply_v1_pt1;
   using pt2_type = ci::profile_configuration::packed::inquiry_reply_v1_pt2;
-  auto const* const pt1 = reinterpret_cast<pt1_type const*>(buffer_.data());
+  auto const* const pt1 = this->buffer_as<pt1_type>();
   auto const num_enabled = details::from_le7(pt1->num_enabled).get();
   auto const num_enabled_size = num_enabled * sizeof(pt1->ids[0]);
   if (pos_ == offsetof(pt1_type, ids)) {
@@ -614,8 +634,7 @@ void ci_dispatcher<Config>::profile_inquiry_reply() {
     return;
   }
 
-  auto const* const pt2 =
-      reinterpret_cast<pt2_type const*>(buffer_.data() + offsetof(pt1_type, ids) + num_enabled_size);
+  auto const* const pt2 = this->buffer_as<pt2_type>(offsetof(pt1_type, ids) + num_enabled_size);
   if (auto const num_disabled = details::from_le7(pt2->num_disabled).get();
       num_disabled > 0 && pos_ == offsetof(pt1_type, ids) + num_enabled_size + offsetof(pt2_type, ids)) {
     // Get the variable length "disabled" array.
@@ -635,8 +654,7 @@ void ci_dispatcher<Config>::profile_added() {
   using type = ci::profile_configuration::packed::added_v1;
   assert(pos_ == sizeof(type));
   auto& c = this->config();
-  c.profile.added(c.context, header_,
-                  ci::profile_configuration::added::make(*reinterpret_cast<type const*>(buffer_.data())));
+  c.profile.added(c.context, header_, ci::profile_configuration::added::make(*this->buffer_as<type>()));
   consumer_ = &ci_dispatcher::discard;
 }
 
@@ -648,8 +666,7 @@ void ci_dispatcher<Config>::profile_removed() {
   using type = ci::profile_configuration::packed::removed_v1;
   assert(pos_ == sizeof(type));
   auto& c = this->config();
-  c.profile.removed(c.context, header_,
-                    ci::profile_configuration::removed::make(*reinterpret_cast<type const*>(buffer_.data())));
+  c.profile.removed(c.context, header_, ci::profile_configuration::removed::make(*this->buffer_as<type>()));
   consumer_ = &ci_dispatcher::discard;
 }
 
@@ -661,8 +678,7 @@ void ci_dispatcher<Config>::profile_details() {
   using type = ci::profile_configuration::packed::details_v1;
   assert(pos_ == sizeof(type));
   auto& c = this->config();
-  c.profile.details(c.context, header_,
-                    ci::profile_configuration::details::make(*reinterpret_cast<type const*>(buffer_.data())));
+  c.profile.details(c.context, header_, ci::profile_configuration::details::make(*this->buffer_as<type>()));
   consumer_ = &ci_dispatcher::discard;
 }
 
@@ -672,7 +688,7 @@ template <typename Config>
   requires ci_dispatcher_config<std::unwrap_reference_t<Config>>
 void ci_dispatcher<Config>::profile_details_reply() {
   using type = ci::profile_configuration::packed::details_reply_v1;
-  auto const* const reply = reinterpret_cast<type const*>(buffer_.data());
+  auto const* const reply = this->buffer_as<type>();
   if (auto const data_length = details::from_le7(reply->data_length).get();
       pos_ == offsetof(type, data) && data_length > 0) {
     count_ = data_length * sizeof(type::data[0]);
@@ -694,9 +710,9 @@ void ci_dispatcher<Config>::profile_on() {
     c.profile.on(c.context, header_, ci::profile_configuration::on::make(*v));
   };
   if (header_.version == b7{1U}) {
-    handler(reinterpret_cast<ci::profile_configuration::packed::on_v1 const*>(buffer_.data()));
+    handler(this->buffer_as<ci::profile_configuration::packed::on_v1>());
   } else {
-    handler(reinterpret_cast<ci::profile_configuration::packed::on_v2 const*>(buffer_.data()));
+    handler(this->buffer_as<ci::profile_configuration::packed::on_v2>());
   }
   consumer_ = &ci_dispatcher::discard;
 }
@@ -712,9 +728,9 @@ void ci_dispatcher<Config>::profile_off() {
     c.profile.off(c.context, header_, ci::profile_configuration::off::make(*v));
   };
   if (header_.version == b7{1U}) {
-    handler(reinterpret_cast<ci::profile_configuration::packed::off_v1 const*>(buffer_.data()));
+    handler(this->buffer_as<ci::profile_configuration::packed::off_v1>());
   } else {
-    handler(reinterpret_cast<ci::profile_configuration::packed::off_v2 const*>(buffer_.data()));
+    handler(this->buffer_as<ci::profile_configuration::packed::off_v2>());
   }
   consumer_ = &ci_dispatcher::discard;
 }
@@ -730,9 +746,9 @@ void ci_dispatcher<Config>::profile_enabled() {
     c.profile.enabled(c.context, header_, ci::profile_configuration::enabled::make(*v));
   };
   if (header_.version == b7{1U}) {
-    handler(reinterpret_cast<ci::profile_configuration::packed::enabled_v1 const*>(buffer_.data()));
+    handler(this->buffer_as<ci::profile_configuration::packed::enabled_v1>());
   } else {
-    handler(reinterpret_cast<ci::profile_configuration::packed::enabled_v2 const*>(buffer_.data()));
+    handler(this->buffer_as<ci::profile_configuration::packed::enabled_v2>());
   }
   consumer_ = &ci_dispatcher::discard;
 }
@@ -748,9 +764,9 @@ void ci_dispatcher<Config>::profile_disabled() {
     c.profile.disabled(c.context, header_, ci::profile_configuration::disabled::make(*v));
   };
   if (header_.version == b7{1U}) {
-    handler(reinterpret_cast<ci::profile_configuration::packed::disabled_v1 const*>(buffer_.data()));
+    handler(this->buffer_as<ci::profile_configuration::packed::disabled_v1>());
   } else {
-    handler(reinterpret_cast<ci::profile_configuration::packed::disabled_v2 const*>(buffer_.data()));
+    handler(this->buffer_as<ci::profile_configuration::packed::disabled_v2>());
   }
   consumer_ = &ci_dispatcher::discard;
 }
@@ -761,7 +777,7 @@ template <typename Config>
   requires ci_dispatcher_config<std::unwrap_reference_t<Config>>
 void ci_dispatcher<Config>::profile_specific_data() {
   using type = ci::profile_configuration::packed::specific_data_v1;
-  auto const* const reply = reinterpret_cast<type const*>(buffer_.data());
+  auto const* const reply = this->buffer_as<type>();
   if (auto const data_length = details::from_le7(reply->data_length).get();
       pos_ == offsetof(type, data) && data_length > 0) {
     count_ = data_length * sizeof(type::data[0]);
@@ -783,9 +799,9 @@ void ci_dispatcher<Config>::pe_capabilities() {
     c.property_exchange.capabilities(c.context, header_, ci::property_exchange::capabilities::make(*v));
   };
   if (header_.version == b7{1U}) {
-    handler(reinterpret_cast<ci::property_exchange::packed::capabilities_v1 const*>(buffer_.data()));
+    handler(this->buffer_as<ci::property_exchange::packed::capabilities_v1>());
   } else {
-    handler(reinterpret_cast<ci::property_exchange::packed::capabilities_v2 const*>(buffer_.data()));
+    handler(this->buffer_as<ci::property_exchange::packed::capabilities_v2>());
   }
   consumer_ = &ci_dispatcher::discard;
 }
@@ -801,9 +817,9 @@ void ci_dispatcher<Config>::pe_capabilities_reply() {
     c.property_exchange.capabilities_reply(c.context, header_, ci::property_exchange::capabilities_reply::make(*v));
   };
   if (header_.version == b7{1U}) {
-    handler(reinterpret_cast<ci::property_exchange::packed::capabilities_reply_v1 const*>(buffer_.data()));
+    handler(this->buffer_as<ci::property_exchange::packed::capabilities_reply_v1>());
   } else {
-    handler(reinterpret_cast<ci::property_exchange::packed::capabilities_reply_v2 const*>(buffer_.data()));
+    handler(this->buffer_as<ci::property_exchange::packed::capabilities_reply_v2>());
   }
   consumer_ = &ci_dispatcher::discard;
 }
@@ -819,7 +835,7 @@ void ci_dispatcher<Config>::property_exchange() {
     using ci::property_exchange::packed::property_exchange_pt1;
     using ci::property_exchange::packed::property_exchange_pt2;
     auto size = offsetof(property_exchange_pt1, header);
-    auto const* const pt1 = reinterpret_cast<property_exchange_pt1 const*>(buffer_.data());
+    auto const* const pt1 = this->buffer_as<property_exchange_pt1>();
     auto const header_length = details::from_le7(pt1->header_length).get();
     if (pos_ == size && header_length > 0) {
       count_ = header_length * sizeof(pt1->header[0]);
@@ -832,7 +848,7 @@ void ci_dispatcher<Config>::property_exchange() {
       return;
     }
 
-    auto const* const pt2 = reinterpret_cast<property_exchange_pt2 const*>(buffer_.data() + size);
+    auto const* const pt2 = this->buffer_as<property_exchange_pt2>(size);
     size += pt2_size;
     auto const data_length = details::from_le7(pt2->data_length).get();
     if (pos_ == size && data_length > 0) {
@@ -932,7 +948,7 @@ void ci_dispatcher<Config>::pe_stream_start() {
                 "ci_dispatcher_config guarantees room for the fixed fields of a property exchange message");
   assert(pos_ == offsetof(property_exchange_pt1, header));
 
-  auto const* const pt1 = reinterpret_cast<property_exchange_pt1 const*>(buffer_.data());
+  auto const* const pt1 = this->buffer_as<property_exchange_pt1>();
   auto const start = ci::property_exchange::stream_start{.type = pe_type(type_),
                                                          .request = b7{to_underlying(pt1->request_id)},
                                                          .header_length = details::from_le7(pt1->header_length)};
@@ -957,12 +973,7 @@ template <typename Config>
 void ci_dispatcher<Config>::pe_stream_header_data() {
   using ci::property_exchange::packed::property_exchange_pt2;
   assert(pos_ > 0 && pos_ <= stream_remaining_);
-#if defined(__cpp_lib_start_lifetime_as) && __cpp_lib_start_lifetime_as >= 202207L
-  auto const piece = std::span{std::start_lifetime_as<char const>(buffer_.data()), pos_};
-#else
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-  auto const piece = std::span{reinterpret_cast<char const*>(buffer_.data()), pos_};
-#endif
+  auto const piece = std::span{this->buffer_as<char>(), pos_};
   stream_remaining_ = static_cast<std::uint16_t>(stream_remaining_ - pos_);
   if (stream_remaining_ > 0) {
     this->stream_next_piece();
@@ -983,12 +994,7 @@ void ci_dispatcher<Config>::pe_stream_chunk() {
   using ci::property_exchange::packed::property_exchange_pt2;
   assert(pos_ == offsetof(property_exchange_pt2, data));
 
-#if defined(__cpp_lib_start_lifetime_as) && __cpp_lib_start_lifetime_as >= 202207L
-  auto const* const pt2 = std::start_lifetime_as<property_exchange_pt2 const>(buffer_.data());
-#else
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-  auto const* const pt2 = reinterpret_cast<property_exchange_pt2 const*>(buffer_.data());
-#endif
+  auto const* const pt2 = this->buffer_as<property_exchange_pt2>();
   auto const chunk =
       ci::property_exchange::stream_chunk{.chunk = {.number_of_chunks = details::from_le7(pt2->number_of_chunks),
                                                     .chunk_number = details::from_le7(pt2->chunk_number)},
@@ -1049,8 +1055,7 @@ void ci_dispatcher<Config>::process_inquiry_capabilities_reply() {
 
   if (header_.version > b7{1U}) {
     auto& c = this->config();
-    c.process_inquiry.capabilities_reply(c.context, header_,
-                                         reply::make(*reinterpret_cast<reply_v2 const*>(buffer_.data())));
+    c.process_inquiry.capabilities_reply(c.context, header_, reply::make(*this->buffer_as<reply_v2>()));
   }
   consumer_ = &ci_dispatcher::discard;
 }
@@ -1065,8 +1070,7 @@ void ci_dispatcher<Config>::process_inquiry_midi_message_report() {
 
   if (header_.version > b7{1U}) {
     auto& c = this->config();
-    c.process_inquiry.midi_message_report(c.context, header_,
-                                          report::make(*reinterpret_cast<report_v2 const*>(buffer_.data())));
+    c.process_inquiry.midi_message_report(c.context, header_, report::make(*this->buffer_as<report_v2>()));
   }
   consumer_ = &ci_dispatcher::discard;
 }
@@ -1081,8 +1085,7 @@ void ci_dispatcher<Config>::process_inquiry_midi_message_report_reply() {
 
   if (header_.version > b7{1U}) {
     auto& c = this->config();
-    c.process_inquiry.midi_message_report_reply(c.context, header_,
-                                                reply::make(*reinterpret_cast<reply_v2 const*>(buffer_.data())));
+    c.process_inquiry.midi_message_report_reply(c.context, header_, reply::make(*this->buffer_as<reply_v2>()));
   }
   consumer_ = &ci_dispatcher::discard;
 }
