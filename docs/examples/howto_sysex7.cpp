@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Copyright © 2026 Paul Bowen-Huggett
 // SPDX-License-Identifier: MIT
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <iostream>
+#include <iterator>
 #include <span>
 #include <vector>
 

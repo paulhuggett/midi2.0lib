@@ -12,7 +12,6 @@
 #include <array>
 #include <cassert>
 #include <concepts>
-#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <iomanip>

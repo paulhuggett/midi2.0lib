@@ -4,6 +4,7 @@
 #include <iostream>
 
 #include "midi2/bytestream/bytestream_to_ump.hpp"
+#include "midi2/utils.hpp"
 
 using namespace midi2::literals;  // for the _b (std::byte) literal
 

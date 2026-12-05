@@ -15,6 +15,7 @@
 #include <iostream>
 #include <ranges>
 #include <system_error>
+#include <type_traits>
 
 // The midi2 library umbrella include file
 #include <midi2/midi2.hpp>

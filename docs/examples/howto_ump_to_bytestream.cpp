@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: Copyright © 2026 Paul Bowen-Huggett
 // SPDX-License-Identifier: MIT
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <iostream>
