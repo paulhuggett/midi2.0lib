@@ -19,25 +19,24 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <format>
 #include <functional>
 #include <iostream>
 #include <iterator>
-#include <memory>
 #include <span>
-#include <string>
 #include <string_view>
 #include <system_error>
 #include <type_traits>
 #include <utility>
-#include <version>
+#include <version>  // IWYU pragma: keep (for __cpp_lib_start_lifetime_as)
 
 // midi2 library
 #include <midi2/ci/ci_dispatcher.hpp>
+#include <midi2/ci/ci_types.hpp>
 #include <midi2/ump/ump_dispatcher.hpp>
+#include <midi2/ump/ump_types.hpp>
 
 // peejay JSON parser
-#include <peejay/json.hpp>
+#include <peejay/parser.hpp>
 #include <peejay/writer.hpp>
 
 namespace {

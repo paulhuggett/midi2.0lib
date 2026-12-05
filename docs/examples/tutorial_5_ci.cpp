@@ -5,11 +5,14 @@
 #include <cstdint>
 #include <format>
 #include <iostream>
+#include <iterator>
 #include <span>
 #include <vector>
 
 #include "midi2/ci/ci_create_message.hpp"
 #include "midi2/ci/ci_dispatcher.hpp"
+#include "midi2/ci/ci_types.hpp"
+#include "midi2/utils.hpp"
 
 using namespace midi2::literals;  // for the _b, _b7, _b14, and _b28 literals
 

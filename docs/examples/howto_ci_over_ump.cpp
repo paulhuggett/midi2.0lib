@@ -9,6 +9,7 @@
 
 #include "midi2/ci/ci_create_message.hpp"
 #include "midi2/ci/ci_dispatcher.hpp"
+#include "midi2/ci/ci_types.hpp"
 #include "midi2/ump/ump_dispatcher.hpp"
 #include "midi2/ump/ump_sysex_writer.hpp"
 #include "midi2/ump/ump_types.hpp"

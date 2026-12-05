@@ -11,6 +11,7 @@
 #include "midi2/translator.hpp"
 #include "midi2/ump/ump_to_midi1.hpp"
 #include "midi2/ump/ump_to_midi2.hpp"
+#include "midi2/utils.hpp"
 
 using namespace midi2::literals;  // for the _b (std::byte) literal
 
