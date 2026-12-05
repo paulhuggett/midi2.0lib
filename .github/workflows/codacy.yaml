@@ -64,11 +64,14 @@ jobs:
                 -D CMAKE_EXPORT_COMPILE_COMMANDS=Yes             \
                 -D "CMAKE_C_COMPILER=clang-${CLANG_VERSION}"     \
                 -D "CMAKE_CXX_COMPILER=clang++-${CLANG_VERSION}" \
-                -D MIDI2_DEMO=yes
+                -D MIDI2_DEMO=yes                                \
+                -D MIDI2_DOC_EXAMPLES=yes
 
       # Limit the files checked to those that belong to the library itself.
       - name: Run clang-tidy
         run: |
+          # Fail the step if clang-tidy reports an error rather than taking the exit status of tee.
+          set -o pipefail
           find . -name \*.cpp                                  \
                  -not \(     -path "./${BUILD_DIR}/*"          \
                          -or -path "./benchmark/*"             \
