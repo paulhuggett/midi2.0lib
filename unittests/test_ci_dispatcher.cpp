@@ -1745,7 +1745,7 @@ void NeverCrashes(std::vector<std::byte> const& message) {
   auto dispatcher = midi2::ci::make_function_dispatcher<empty, buffer_size>();
 
   dispatcher.config().system.on_check_muid([](empty, std::uint8_t, midi2::ci::muid) { return true; });
-  std::ranges::for_each(message2, std::bind_front(&decltype(dispatcher)::dispatch, &dispatcher));
+  std::ranges::for_each(message2, [&dispatcher](std::byte const b) { dispatcher.dispatch(b); });
 }
 
 // The same as NeverCrashes() but with a dispatcher which streams property exchange messages.
@@ -1758,7 +1758,7 @@ void NeverCrashesStreaming(std::vector<std::byte> const& message) {
   static constexpr auto buffer_size = std::size_t{16};
   midi2::ci::ci_dispatcher<midi2::ci::function_stream_config<empty, buffer_size>> dispatcher;
   dispatcher.config().system.on_check_muid([](empty, std::uint8_t, midi2::ci::muid) { return true; });
-  std::ranges::for_each(message2, std::bind_front(&decltype(dispatcher)::dispatch, &dispatcher));
+  std::ranges::for_each(message2, [&dispatcher](std::byte const b) { dispatcher.dispatch(b); });
   dispatcher.reset();
 }
 
