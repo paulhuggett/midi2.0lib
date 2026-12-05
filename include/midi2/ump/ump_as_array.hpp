@@ -81,6 +81,8 @@ concept accessible_as_array = requires(T const ct, std::size_t i) {
 /// which the proxy refers, even when the right-hand side is another proxy.
 ///
 /// \tparam T  The message type, possibly const-qualified.
+// A move is a copy: it writes through to the element, like copy assignment does.
+// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions,hicpp-special-member-functions)
 template <accessible_as_array T> class array_subscript_proxy {
 public:
   /// \brief The type of an element.
