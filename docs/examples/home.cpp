@@ -5,7 +5,7 @@
 
 #include "midi2/midi2.hpp"
 
-using namespace midi2::literals;  // for the _b (std::byte) literal
+using midi2::literals::operator""_b;  // makes std::byte values
 
 int main() {
   // Handlers share state through a context. This program doesn't need any.

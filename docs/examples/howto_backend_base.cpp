@@ -40,6 +40,7 @@ struct config {
   [[no_unique_address]] backend::system_null<state> system;
   [[no_unique_address]] backend::m1cvm_null<state> m1cvm;
   [[no_unique_address]] backend::data64_null<state> data64;
+  // NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members): the dispatcher calls m2cvm's members directly.
   backend::m2cvm_pure<state>& m2cvm;
   [[no_unique_address]] backend::data128_null<state> data128;
   [[no_unique_address]] backend::stream_null<state> stream;

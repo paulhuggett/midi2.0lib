@@ -14,7 +14,8 @@
 #include "midi2/ump/ump_sysex_writer.hpp"
 #include "midi2/ump/ump_types.hpp"
 
-using namespace midi2::literals;  // for the _b7 and _b28 literals
+using midi2::literals::operator""_b7;
+using midi2::literals::operator""_b28;
 
 namespace {
 

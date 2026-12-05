@@ -15,7 +15,9 @@
 #include "midi2/ci/ci_dispatcher.hpp"
 #include "midi2/ci/ci_types.hpp"
 
-using namespace midi2::literals;  // for the _b7, _b14, and _b28 literals
+using midi2::literals::operator""_b7;
+using midi2::literals::operator""_b14;
+using midi2::literals::operator""_b28;
 using namespace std::string_view_literals;
 
 namespace {

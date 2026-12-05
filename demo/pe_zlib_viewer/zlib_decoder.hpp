@@ -31,10 +31,8 @@
 class zlib_decoder {
 public:
   /// Initializes zlib. A failure is reported by the first call to input().
-  zlib_decoder() {
-    // Leaving next_in, zalloc, zfree, and opaque as null selects zlib's default memory allocation.
-    init_ = inflateInit(&z_);
-  }
+  // Leaving next_in, zalloc, zfree, and opaque as null selects zlib's default memory allocation.
+  zlib_decoder() : init_{inflateInit(&z_)} {}
   zlib_decoder(zlib_decoder const&) = delete;
   zlib_decoder(zlib_decoder&&) noexcept = delete;
   /// Releases the memory allocated by zlib.

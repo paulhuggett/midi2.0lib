@@ -1328,7 +1328,7 @@ struct details_reply {
   }
 
   profile pid{};  ///< Profile ID of profile
-  b7 target{};    ///< Inquiry target
+  b7 target;      ///< Inquiry target
   /// \brief Inquiry Target Data.
   std::span<b7 const> data;
 };
