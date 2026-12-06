@@ -82,7 +82,7 @@ protected:
   template <typename Content>
   static bounded_message make_bounded_message(struct midi2::ci::header const& hdr, Content const& content,
                                               std::size_t const size) {
-    std::vector<std::byte> buffer(size, 0xFF_b);
+    std::vector buffer(size, 0xFF_b);
     auto const result = midi2::ci::create_message(buffer.begin(), buffer.end(), hdr, content);
     auto const written = result.out - buffer.begin();
     return {.buffer = std::move(buffer), .written = written, .success = result.success};
@@ -914,7 +914,7 @@ TEST_F(CICreateMessage, PropertyExchangeGetPropertyData) {
   constexpr auto header = R"({"resource":"DeviceInfo"})"sv;
 
   // clang-format off
-  std::vector<std::byte> expected {
+  std::vector expected {
     midi2::bytestream::s7_universal_nrt, // Universal System Exclusive
     destination, // Destination
     midi2::bytestream::s7_midi_ci, // Universal System Exclusive Sub-ID#1: MIDI-CI
@@ -973,7 +973,7 @@ TEST_F(CICreateMessage, PropertyExchangeGetPropertyDataReply) {
   constexpr auto data = R"({"manufacturerId":[125,0,0],"manufacturer":"Educational Use"})"sv;
 
   // clang-format off
-  std::vector<std::byte> expected {
+  std::vector expected {
     midi2::bytestream::s7_universal_nrt, // Universal System Exclusive
     destination, // Destination
     midi2::bytestream::s7_midi_ci, // Universal System Exclusive Sub-ID#1: MIDI-CI
@@ -1093,7 +1093,7 @@ TEST_F(CICreateMessage, PropertyExchangeSetPropertyDataReply) {
   constexpr auto header = R"({"status":200})"sv;
 
   // clang-format off
-  std::vector<std::byte> expected {
+  std::vector expected {
     midi2::bytestream::s7_universal_nrt, // Universal System Exclusive
     destination, // Destination
     midi2::bytestream::s7_midi_ci, // Universal System Exclusive Sub-ID#1: MIDI-CI
@@ -1151,7 +1151,7 @@ TEST_F(CICreateMessage, PropertyExchangeSubscription) {
   constexpr auto data = "multichannel"sv;
 
   // clang-format off
-  std::vector<std::byte> expected {
+  std::vector expected {
     midi2::bytestream::s7_universal_nrt, // Universal System Exclusive
     destination, // Destination
     midi2::bytestream::s7_midi_ci, // Universal System Exclusive Sub-ID#1: MIDI-CI
@@ -1208,7 +1208,7 @@ TEST_F(CICreateMessage, PropertyExchangeSubscriptionReply) {
   constexpr auto property_data_size = std::array{0_b, 0_b};
 
   // clang-format off
-  std::vector<std::byte> expected {
+  std::vector expected {
     midi2::bytestream::s7_universal_nrt, // Universal System Exclusive
     destination, // Destination
     midi2::bytestream::s7_midi_ci, // Universal System Exclusive Sub-ID#1: MIDI-CI
@@ -1265,7 +1265,7 @@ TEST_F(CICreateMessage, PropertyExchangeNotify) {
   constexpr auto data_size = to_le7(static_cast<midi2::ci::b14>(data.size()));
 
   // clang-format off
-  std::vector<std::byte> expected {
+  std::vector expected {
     midi2::bytestream::s7_universal_nrt, // Universal System Exclusive
     destination, // Destination
     midi2::bytestream::s7_midi_ci, // Universal System Exclusive Sub-ID#1: MIDI-CI

@@ -379,9 +379,8 @@ template <> struct type_to_packed<process_inquiry::midi_message_report_end> {
 template <typename T, std::output_iterator<std::byte> O, std::sentinel_for<O> S>
   requires(std::is_trivially_copyable_v<T> && alignof(T) == 1)
 constexpr create_message_result<O> safe_copy(O first, S last, T const& t) {
-  auto first2 = first;
   // Is there sufficient room? advance() returns the number of steps that it could not take before reaching last.
-  if (std::ranges::advance(first2, static_cast<std::iter_difference_t<O>>(sizeof(T)), last) != 0) {
+  if (auto first2 = first; std::ranges::advance(first2, static_cast<std::iter_difference_t<O>>(sizeof(T)), last) != 0) {
     return {.out = std::move(first2), .success = false};
   }
   // There is: do the copy.
@@ -405,9 +404,9 @@ template <typename ElementType, std::output_iterator<std::byte> O, std::sentinel
 constexpr create_message_result<O> write_packed_with_tail(O first, S const last, std::byte const* ptr,
                                                           std::size_t const size,
                                                           std::span<ElementType const> const span) {
-  auto first2 = first;
   // Is there sufficient room? advance() returns the number of steps that it could not take before reaching last.
-  if (std::ranges::advance(first2, static_cast<std::iter_difference_t<O>>(size + span.size_bytes()), last) != 0) {
+  if (auto first2 = first;
+      std::ranges::advance(first2, static_cast<std::iter_difference_t<O>>(size + span.size_bytes()), last) != 0) {
     return {.out = std::move(first2), .success = false};
   }
   first = std::ranges::copy(ptr, ptr + size, first).out;

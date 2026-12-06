@@ -348,7 +348,7 @@ template <typename... Messages> std::vector<std::uint32_t> words(Messages const&
     result.push_back(std::uint32_t{v});
     return false;
   };
-  (midi2::ump::apply(messages, push_back), ...);
+  (static_cast<void>(midi2::ump::apply(messages, push_back)), ...);
   return result;
 }
 

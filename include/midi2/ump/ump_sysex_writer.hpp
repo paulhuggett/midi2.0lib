@@ -82,6 +82,12 @@ concept sysex_function = sysex_traits<Traits> && std::invocable<Function&, typen
                          std::invocable<Function&, typename Traits::continue_type const&> &&
                          std::invocable<Function&, typename Traits::end_type const&>;
 
+/// \brief Satisfied if the System Exclusive traits type Traits can turn an End message into one which aborts the
+///   sequence.
+template <typename Traits>
+concept sysex_abortable_traits =
+    sysex_traits<Traits> && requires(Traits const& t, typename Traits::end_type& end) { t.abort(end); };
+
 /// \brief The traits for System Exclusive (7-Bit) messages (M2-104 section 7.7).
 struct sysex7_traits {
   /// The message type for a complete message in one UMP.
@@ -247,7 +253,7 @@ public:
   ///
   /// This function is available only if the traits type can abort a message (System Exclusive 8).
   constexpr void abort() noexcept(nothrow_function)
-    requires requires(Traits const& t, typename Traits::end_type& end) { t.abort(end); }
+    requires sysex_abortable_traits<Traits>
   {
     if (started_) {
       auto message = typename Traits::end_type{};

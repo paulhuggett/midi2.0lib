@@ -363,7 +363,8 @@ public:
   /// \returns  The new iterator.
   template <std::integral U> friend constexpr iterator_base operator+(iterator_base const it, U const n) noexcept {
     auto t = it;
-    return t += n;
+    t += n;
+    return t;
   }
   /// Move an iterator \p it forwards by distance \p n. \p n can be both positive
   /// or negative.
@@ -383,7 +384,8 @@ public:
   /// \returns  The new iterator.
   template <std::integral U> friend constexpr iterator_base operator-(iterator_base const it, U const n) noexcept {
     auto t = it;
-    return t -= n;
+    t -= n;
+    return t;
   }
 
   /// \brief Returns the message to which the iterator refers.

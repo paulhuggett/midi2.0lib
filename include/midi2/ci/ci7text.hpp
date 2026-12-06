@@ -224,7 +224,7 @@ public:
 
   /// \brief Indicates whether the input was well-formed
   /// \returns True if the input was well-formed.
-  [[nodiscard]] constexpr bool well_formed() const noexcept { return well_formed_; }  // src_to_32_.well_formed(); }
+  [[nodiscard]] constexpr bool well_formed() const noexcept { return well_formed_; }
 
   /// \brief Indicates whether a "partial" code point has been passed to operator().
   ///
@@ -232,7 +232,7 @@ public:
   /// well_formed() instead.
   ///
   /// \returns False.
-  [[nodiscard]] constexpr bool partial() const noexcept { return false; }  // src_to_32_.partial(); }
+  [[nodiscard]] constexpr bool partial() const noexcept { return false; }
 
 private:
   enum class state : std::uint8_t {
