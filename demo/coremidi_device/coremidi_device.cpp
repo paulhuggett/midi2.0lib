@@ -25,12 +25,19 @@
 // When its MUID is invalidated, or another device's Discovery uses the same MUID, the device picks a new MUID and
 // broadcasts a Discovery message so that other devices can connect to it again. It invalidates its MUID when it quits.
 //
+// The device remembers the Receivable Maximum SysEx Message Size that each device reports in its Discovery or Reply to
+// Discovery message. A Property Exchange reply that would be larger than that size is sent in chunks.
+//
 // Channel voice messages are logged. Run the program, then start (or refresh) the Workbench. Press Ctrl-C to quit.
 //
-// Usage: demo_coremidi_device [-debug] [endpoint-name]
+// Usage: demo_coremidi_device [-debug] [-peer-sysex-size n] [endpoint-name]
 //
 // With -debug, the program also logs each UMP message that it receives or sends as hexadecimal words, and the bytes of
 // each System Exclusive message.
+//
+// With -peer-sysex-size, the device ignores the sizes that other devices report and assumes that each of them can
+// receive System Exclusive messages of at most n bytes (at least 128). Use this to see chunked Property Exchange
+// replies.
 
 // Apple
 #include <CoreFoundation/CoreFoundation.h>
@@ -52,6 +59,7 @@
 // Standard library
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <concepts>
 #include <csignal>
 #include <cstddef>
@@ -62,6 +70,8 @@
 #include <format>
 #include <functional>
 #include <iostream>
+#include <iterator>
+#include <map>
 #include <optional>
 #include <random>
 #include <ranges>
@@ -92,6 +102,10 @@ constexpr auto function_block_group = std::uint8_t{0};
 
 // The largest System Exclusive message that the device will receive.
 constexpr auto max_sysex_size = std::size_t{512};
+
+// The smallest Receivable Maximum SysEx Message Size that a MIDI-CI device may report (M2-101). It is also the size
+// assumed for a device whose size is not known. Sizes include the F0 and F7 bytes.
+constexpr auto min_sysex_size = std::size_t{128};
 
 // The UMP stream format field values (section 7.1 of the UMP specification).
 enum class stream_format : std::uint8_t { complete = 0x0, start = 0x1, cont = 0x2, end = 0x3 };
@@ -220,6 +234,22 @@ midi2::ci::muid make_muid(std::optional<midi2::ci::muid> const avoid = std::null
   }
 }
 
+/// Returns the size of a MIDI-CI message as a System Exclusive message.
+///
+/// \tparam Message  One of the midi2::ci message types.
+/// \param header  The header of the message.
+/// \param message  The body of the message.
+/// \returns  The number of bytes in the message, including the F0 and F7 bytes, or nothing if the message is not
+///   defined for the header's MIDI-CI version.
+template <midi2::ci::ci_message Message>
+std::optional<std::size_t> ci_message_size(midi2::ci::header const& header, Message const& message) {
+  std::vector<std::byte> bytes;
+  if (!midi2::ci::create_message(std::back_inserter(bytes), midi2::ci::trivial_sentinel{}, header, message).success) {
+    return std::nullopt;
+  }
+  return bytes.size() + 2U;  // create_message() doesn't write the F0 and F7 bytes.
+}
+
 /// A MIDI 2.0 device which answers UMP Stream and MIDI-CI messages received from a CoreMIDI destination by sending
 /// its replies from a CoreMIDI source.
 class device {
@@ -228,8 +258,15 @@ public:
   /// \param endpoint_name  The name that the device reports in its Endpoint Name Notification.
   /// \param muid  The device's MIDI-CI MUID.
   /// \param debug  If true, the device logs every UMP message and System Exclusive message that it receives or sends.
-  device(MIDIEndpointRef const source, std::string endpoint_name, midi2::ci::muid const muid, bool const debug)
-      : source_{source}, endpoint_name_{std::move(endpoint_name)}, muid_{muid}, debug_{debug} {
+  /// \param peer_sysex_size  If present, the largest System Exclusive message that the device sends to any other device,
+  ///   whatever size that device reports.
+  device(MIDIEndpointRef const source, std::string endpoint_name, midi2::ci::muid const muid, bool const debug,
+         std::optional<std::size_t> const peer_sysex_size)
+      : source_{source},
+        endpoint_name_{std::move(endpoint_name)},
+        muid_{muid},
+        debug_{debug},
+        peer_sysex_size_override_{peer_sysex_size} {
     product_instance_id_.resize(product_instance_id.size());
     std::ranges::transform(product_instance_id, product_instance_id_.begin(),
                            [](char const c) { return midi2::ci::b7{static_cast<std::uint8_t>(c)}; });
@@ -270,6 +307,10 @@ private:
   std::string endpoint_name_;
   midi2::ci::muid muid_;
   bool debug_;
+  std::optional<std::size_t> peer_sysex_size_override_;
+  // The Receivable Maximum SysEx Message Size reported by each device that has sent a Discovery or Reply to Discovery
+  // message, keyed by its MUID.
+  std::map<midi2::ci::muid, std::size_t> peer_sysex_sizes_;
   std::vector<midi2::ci::b7> product_instance_id_;
   // With debug logging, the words of the UMP message being received and the bytes of the System Exclusive message
   // being received.
@@ -411,7 +452,7 @@ private:
 
   // MIDI-CI
   void ci_discovery(midi2::ci::header const& header, midi2::ci::discovery const& discovery);
-  void ci_discovery_reply(midi2::ci::header const& header) const;
+  void ci_discovery_reply(midi2::ci::header const& header, midi2::ci::discovery_reply const& reply);
   void ci_invalidate_muid(midi2::ci::header const& header, midi2::ci::invalidate_muid const& invalidate);
   void change_muid();
   void send_discovery() const;
@@ -419,6 +460,12 @@ private:
   void ci_profile_inquiry(midi2::ci::header const& header) const;
   void ci_pe_capabilities(midi2::ci::header const& header) const;
   void ci_pe_get(midi2::ci::header const& header, midi2::ci::property_exchange::get const& get) const;
+  void send_pe_get_reply(midi2::ci::header const& request, midi2::ci::b7 request_id, std::string_view reply_header,
+                         std::string_view data) const;
+
+  // Peer System Exclusive sizes
+  void record_peer_sysex_size(midi2::ci::muid peer, midi2::ci::b28 size);
+  [[nodiscard]] std::size_t peer_sysex_size(midi2::ci::muid peer) const;
 };
 
 void device::setup_ump() {
@@ -471,8 +518,8 @@ void device::setup_ci() {
   config.management
       .on_discovery(
           [](device* const self, header const& h, midi2::ci::discovery const& d) { self->ci_discovery(h, d); })
-      .on_discovery_reply([](device const* const self, header const& h, midi2::ci::discovery_reply const&) {
-        self->ci_discovery_reply(h);
+      .on_discovery_reply([](device* const self, header const& h, midi2::ci::discovery_reply const& r) {
+        self->ci_discovery_reply(h, r);
       })
       .on_invalidate_muid(
           [](device* self, header const& h, midi2::ci::invalidate_muid const& i) { self->ci_invalidate_muid(h, i); })
@@ -629,6 +676,7 @@ void device::ci_discovery(midi2::ci::header const& header, midi2::ci::discovery 
     this->change_muid();
     return;
   }
+  this->record_peer_sysex_size(header.remote_muid, discovery.max_sysex_size);
   this->send_ci(header, function_block_device_id,
                 midi2::ci::discovery_reply{
                     .manufacturer = ci_manufacturer,
@@ -642,19 +690,47 @@ void device::ci_discovery(midi2::ci::header const& header, midi2::ci::discovery 
                 });
 }
 
-void device::ci_discovery_reply(midi2::ci::header const& header) const {
+void device::ci_discovery_reply(midi2::ci::header const& header, midi2::ci::discovery_reply const& reply) {
   std::cout << std::format("MIDI-CI Reply to Discovery: from MUID 0x{:07X}\n", header.remote_muid);
+  this->record_peer_sysex_size(header.remote_muid, reply.max_sysex_size);
 }
 
 void device::ci_invalidate_muid(midi2::ci::header const& header, midi2::ci::invalidate_muid const& invalidate) {
   std::cout << std::format("MIDI-CI Invalidate MUID: from MUID 0x{:07X}, target MUID 0x{:07X}\n", header.remote_muid,
                            invalidate.target_muid);
-  // The device keeps no information about other devices and each of its transactions is a single request and reply,
-  // so an Invalidate MUID message for another device needs no action. One for this device means that it must change
+  // The only thing that the device remembers about another device is the size of the largest System Exclusive message
+  // it can receive, and each of the device's transactions is a single request and reply. An Invalidate MUID message
+  // for another device therefore needs only that size to be forgotten. One for this device means that it must change
   // its MUID (M2-101 section 5.9). No reply is sent.
   if (invalidate.target_muid == muid_) {
     this->change_muid();
+  } else {
+    peer_sysex_sizes_.erase(invalidate.target_muid);
   }
+}
+
+// Remembers the Receivable Maximum SysEx Message Size reported by another device.
+void device::record_peer_sysex_size(midi2::ci::muid const peer, midi2::ci::b28 const size) {
+  auto value = std::size_t{size.get()};
+  if (value < min_sysex_size) {
+    // A device may not report a size smaller than the minimum, so a smaller one is a mistake. Rather than make it
+    // impossible to send anything to the device, assume the minimum.
+    std::cout << std::format("  MUID 0x{:07X} reports a maximum SysEx size of {} bytes: assuming {}\n", peer, value,
+                             min_sysex_size);
+    value = min_sysex_size;
+  }
+  peer_sysex_sizes_.insert_or_assign(peer, value);
+}
+
+// Returns the size of the largest System Exclusive message that may be sent to another device.
+std::size_t device::peer_sysex_size(midi2::ci::muid const peer) const {
+  if (peer_sysex_size_override_) {
+    return *peer_sysex_size_override_;
+  }
+  if (auto const pos = peer_sysex_sizes_.find(peer); pos != peer_sysex_sizes_.end()) {
+    return pos->second;
+  }
+  return min_sysex_size;
 }
 
 // Replaces the device's MUID with a new one and broadcasts a Discovery message so that other devices can connect to
@@ -724,13 +800,62 @@ void device::ci_pe_get(midi2::ci::header const& header, midi2::ci::property_exch
   } else {
     reply_header = status_not_found_json;
   }
-  this->send_ci(header, function_block_device_id,
-                midi2::ci::property_exchange::get_reply{
-                    .chunk = {.number_of_chunks = 1_b14, .chunk_number = 1_b14},
-                    .request = get.request,
-                    .header = std::span{reply_header.data(), reply_header.size()},
-                    .data = std::as_bytes(std::span{data.data(), data.size()}),
-                });
+  this->send_pe_get_reply(header, get.request, reply_header, data);
+}
+
+// Sends a Reply to Property Exchange Get Inquiry. If the reply would be larger than the requesting device can receive,
+// the data is split into chunks, each sent as a message of its own. Only the first chunk carries the reply header
+// (M2-101 section 8.3).
+void device::send_pe_get_reply(midi2::ci::header const& request, midi2::ci::b7 const request_id,
+                               std::string_view const reply_header, std::string_view const data) const {
+  using midi2::ci::property_exchange::get_reply;
+  auto const make_reply = [request_id](std::string_view const header, std::string_view const chunk_data,
+                                       midi2::ci::property_exchange::chunk_info const& chunk) {
+    return get_reply{
+        .chunk = chunk,
+        .request = request_id,
+        .header = std::span{header.data(), header.size()},
+        .data = std::as_bytes(std::span{chunk_data.data(), chunk_data.size()}),
+    };
+  };
+  // The size of a reply carrying no data, with and without the header. The size of a message doesn't depend on the
+  // values of its header fields, so the request's header stands in for the reply's.
+  auto const first_overhead = ci_message_size(request, make_reply(reply_header, {}, {}));
+  auto const rest_overhead = ci_message_size(request, make_reply({}, {}, {}));
+  if (!first_overhead || !rest_overhead) {
+    std::cerr << "MIDI-CI message is not defined for this version\n";
+    return;
+  }
+  auto const limit = this->peer_sysex_size(request.remote_muid);
+  if (*first_overhead >= limit) {
+    std::cerr << std::format("The reply to MUID 0x{:07X} cannot fit in its maximum SysEx size of {} bytes\n",
+                             request.remote_muid, limit);
+    return;
+  }
+  // The number of data bytes that fit in the first chunk and in each of the others.
+  auto const first_room = limit - *first_overhead;
+  auto const rest_room = limit - *rest_overhead;
+  auto const chunks =
+      data.size() <= first_room ? std::size_t{1} : 1U + ((data.size() - first_room + rest_room - 1U) / rest_room);
+  constexpr auto max_chunks = std::size_t{0x3FFF};  // The largest 14-bit value.
+  if (chunks > max_chunks) {
+    std::cerr << std::format("The reply to MUID 0x{:07X} needs too many chunks ({})\n", request.remote_muid, chunks);
+    return;
+  }
+  if (chunks > 1) {
+    std::cout << std::format("  Sending {} bytes of data in {} chunks (MUID 0x{:07X} accepts at most {} bytes)\n",
+                             data.size(), chunks, request.remote_muid, limit);
+  }
+
+  auto remaining = data;
+  for (auto number = std::size_t{1}; number <= chunks; ++number) {
+    auto const room = number == 1 ? first_room : rest_room;
+    auto const piece = remaining.substr(0, room);
+    remaining.remove_prefix(piece.size());
+    this->send_ci(request, function_block_device_id,
+                  make_reply(number == 1 ? reply_header : std::string_view{}, piece,
+                             {.number_of_chunks = midi2::ci::b14{chunks}, .chunk_number = midi2::ci::b14{number}}));
+  }
 }
 
 // Owns a CoreFoundation object and releases it on destruction.
@@ -753,7 +878,22 @@ private:
   CFStringRef ref_;
 };
 
-int run(std::string const& endpoint_name, bool const debug) {
+/// Parses the value of the -peer-sysex-size option.
+///
+/// \param str  The option's value.
+/// \returns  The size, or nothing if \p str is not a decimal number from min_sysex_size to the largest 28-bit value.
+std::optional<std::size_t> parse_sysex_size(std::string_view const str) {
+  constexpr auto max_size = std::size_t{0x0FFFFFFF};  // The largest 28-bit value.
+  auto size = std::size_t{0};
+  auto const* const last = str.data() + str.size();
+  if (auto const [ptr, ec] = std::from_chars(str.data(), last, size);
+      ec != std::errc{} || ptr != last || size < min_sysex_size || size > max_size) {
+    return std::nullopt;
+  }
+  return size;
+}
+
+int run(std::string const& endpoint_name, bool const debug, std::optional<std::size_t> const peer_sysex_size) {
   // Show each log line as soon as it is written, even when the output is redirected to a file.
   std::cout << std::unitbuf;
 
@@ -771,7 +911,7 @@ int run(std::string const& endpoint_name, bool const debug) {
     return EXIT_FAILURE;
   }
 
-  device dev{source, endpoint_name, make_muid(), debug};
+  device dev{source, endpoint_name, make_muid(), debug, peer_sysex_size};
   device* const devp = &dev;
   MIDIEndpointRef destination = 0;
   // CoreMIDI declares its receive block to be nonblocking, but this one logs and sends replies. That is fine for a
@@ -826,18 +966,32 @@ int main(int argc, char const* argv[]) {
   try {
     auto const args = std::span{argv, static_cast<std::size_t>(argc)};
     auto debug = false;
+    auto peer_sysex_size = std::optional<std::size_t>{};
     auto endpoint_name = std::string{default_endpoint_name};
-    for (auto const* const arg : args.subspan(1)) {
+    auto const usage = [&args] {
+      std::cerr << std::format("Usage: {} [-debug] [-peer-sysex-size n] [endpoint-name]\n", args[0]);
+      return EXIT_FAILURE;
+    };
+    for (auto index = std::size_t{1}; index < args.size(); ++index) {
+      auto const arg = std::string_view{args[index]};
       if (arg == "-debug"sv) {
         debug = true;
-      } else if (arg[0] == '-') {
-        std::cerr << std::format("Usage: {} [-debug] [endpoint-name]\n", args[0]);
-        return EXIT_FAILURE;
+      } else if (arg == "-peer-sysex-size"sv) {
+        if (++index == args.size()) {
+          return usage();
+        }
+        peer_sysex_size = parse_sysex_size(args[index]);
+        if (!peer_sysex_size) {
+          std::cerr << std::format("-peer-sysex-size must be a number from {} to {}\n", min_sysex_size, 0x0FFFFFFF);
+          return EXIT_FAILURE;
+        }
+      } else if (arg.starts_with('-')) {
+        return usage();
       } else {
         endpoint_name = arg;
       }
     }
-    exit_code = run(endpoint_name, debug);
+    exit_code = run(endpoint_name, debug, peer_sysex_size);
   } catch (std::exception const& ex) {
     // The midi2 library doesn't throw but something else might...
     std::cerr << "Error: " << ex.what() << '\n';
