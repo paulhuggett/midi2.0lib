@@ -25,6 +25,7 @@
 
 namespace midi2 {
 
+// LCOV_EXCL_START: this function is never executed, by definition.
 /// \brief Indicates that the code path is not expected to be reachable.
 ///
 /// This function is intended to be used in places where the programmer
@@ -43,6 +44,7 @@ namespace midi2 {
 #endif
 #endif
 }
+// LCOV_EXCL_STOP
 
 /// \brief Satisfied if the type T is the same as any of the types in the pack Types.
 template <typename T, typename... Types>

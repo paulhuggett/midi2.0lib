@@ -36,6 +36,7 @@
 #endif  // __ARM_NEON
 
 #include "midi2/adt/uinteger.hpp"
+#include "midi2/utils.hpp"
 
 namespace midi2::adt {
 
@@ -377,6 +378,11 @@ private:
   [[nodiscard]] constexpr std::size_t choose_victim() const noexcept {
     auto const victim = static_cast<std::size_t>(std::countr_one(occupied_ == all_ways ? recent_ : occupied_));
     assert(victim < Ways);
+    // recent_ never has every bit set, so the result is always a valid index. Tell the optimizer so: without this,
+    // GCC's -Warray-bounds reports a false positive for values_[victim] in release (NDEBUG) builds at -O3.
+    if (victim >= Ways) {
+      midi2::unreachable();  // LCOV_EXCL_LINE: unreachable
+    }
     return victim;
   }
 
