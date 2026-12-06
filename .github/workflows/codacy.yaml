@@ -77,7 +77,7 @@ jobs:
             -j "$(nproc)"                                                        \
             -header-filter='.*'                                                  \
             -exclude-header-filter="^${PWD}/${BUILD_DIR}/"                       \
-            "^${PWD}/(?!${BUILD_DIR}/|benchmark/|demo/coremidi_device/|footprint/).*\.cpp$" | \
+            "^${PWD}/(?!${BUILD_DIR}/|benchmark/|demo/coremidi_device/|demo/pico_device/|footprint/).*\.cpp$" | \
           tee -a "${CLANG_TIDY_OUT}"
 
       # Convert the clang-tidy output to a format that the Codacy API accepts
