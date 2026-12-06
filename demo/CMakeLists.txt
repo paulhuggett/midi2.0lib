@@ -18,3 +18,5 @@ add_subdirectory(pe_zlib_viewer)
 if(APPLE)
   add_subdirectory(coremidi_device)
 endif()
+# pico_device is firmware for the Raspberry Pi Pico. It is built with the Pico SDK as a project of its own: see
+# pico_device/CMakeLists.txt.

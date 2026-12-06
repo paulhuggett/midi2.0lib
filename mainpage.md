@@ -501,3 +501,36 @@ MIDI-CI Inquiry: Endpoint: status=0x00
 -> UMP: 30167E7F 0D73023B
 ...
 ```
+
+\example pico_device.cpp
+
+This firmware for the Raspberry Pi Pico (RP2040) or Pico 2 (RP2350) is the counterpart of coremidi_device.cpp: a USB
+MIDI 2.0 device that the [MIDI 2.0 Workbench](https://github.com/midi2-dev/MIDI2.0Workbench) can connect to and test.
+It answers the same UMP Stream and MIDI-CI messages in the same way, but is written as firmware would be. Each
+dispatcher is configured with backend structs whose handlers are static member functions, rather than with
+`std::function`. Messages are logged with `printf()`. The Receivable Maximum SysEx Message Size of up to eight other
+devices is held in an adt::plru_cache, and a device that it forgets is assumed to accept only the smallest size. The
+MUID comes from the chip's random number generator and the Product Instance Id is the board's unique ID.
+
+USB is handled by [TinyUSB](https://github.com/hathach/tinyusb) with the
+[tusb_ump](https://github.com/midi2-dev/tusb_ump) class driver. tusb_ump passes Universal MIDI Packets between the host
+and the application unchanged, so the device answers the UMP Stream messages itself. It describes its function block to
+the host with a USB Group Terminal Block, and offers a USB MIDI 1.0 alternate setting for hosts without USB MIDI 2.0
+support.
+
+The firmware is a CMake project of its own, built with the [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk)
+(version 2.0 or later) and its Arm toolchain:
+
+```
+cmake -S demo/pico_device -B build-pico -G Ninja -DPICO_SDK_PATH=/path/to/pico-sdk
+cmake --build build-pico
+```
+
+Copy `build-pico/demo_pico_device.uf2` to the board while it is in BOOTSEL mode, then connect the board to the computer
+running the Workbench. Pass `-DPICO_BOARD=pico2` to build for a Pico 2. The `MIDI2_PICO_ENDPOINT_NAME`,
+`MIDI2_PICO_DEBUG`, and `MIDI2_PICO_PEER_SYSEX_SIZE` options correspond to coremidi_device's endpoint-name argument and
+its `-debug` and `-peer-sysex-size` options.
+
+The log is written to the board's UART (115200 baud, on GP0 and GP1 of a Pico), for example through a Raspberry Pi
+Debug Probe. Type `d` at the console to turn debug logging on or off. The on-board LED flashes until a USB host
+configures the device, then stays lit.

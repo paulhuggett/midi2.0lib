@@ -1,0 +1,115 @@
+name: Pico Demo
+
+# Builds the Raspberry Pi Pico demo (demo/pico_device), which is a project of its own built with the Pico SDK rather
+# than part of the library's build, for each kind of board that it supports. Warnings in the demo's sources are
+# errors. The size of each firmware image is written to the run's summary page.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/pico.yaml"
+      - "demo/pico_device/**"
+      - "include/**"
+      - "src/**"
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - ".github/workflows/pico.yaml"
+      - "demo/pico_device/**"
+      - "include/**"
+      - "src/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: ${{ matrix.board }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # pico: RP2040. pico2: RP2350. pico_w: RP2040 without an LED on a GPIO pin.
+        board: [pico, pico2, pico_w]
+    env:
+      # The same release of the Arm GNU Toolchain as the footprint workflow.
+      ARM_TOOLCHAIN_VERSION: 14.2.rel1
+      ARM_TOOLCHAIN_SHA256: 62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823
+      # Raspberry Pi Pico SDK 2.3.1.
+      PICO_SDK_COMMIT: 079c6f39023649b154152db30f1d781e884879bc
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout the Pico SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: raspberrypi/pico-sdk
+          ref: ${{ env.PICO_SDK_COMMIT }}
+          path: pico-sdk
+          persist-credentials: false
+
+      # The demo needs only TinyUSB from the SDK's submodules.
+      - name: Fetch TinyUSB
+        run: git -C pico-sdk submodule update --init --depth 1 lib/tinyusb
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          cmake --version
+
+      - name: Install the Arm GNU Toolchain
+        run: |
+          archive="arm-gnu-toolchain-${ARM_TOOLCHAIN_VERSION}-x86_64-arm-none-eabi.tar.xz"
+          curl --proto =https --proto-redir =https --fail --silent --show-error --location --retry 3 \
+               --output "${RUNNER_TEMP}/${archive}" \
+               "https://developer.arm.com/-/media/Files/downloads/gnu/${ARM_TOOLCHAIN_VERSION}/binrel/${archive}"
+          echo "${ARM_TOOLCHAIN_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict
+          mkdir "${RUNNER_TEMP}/arm-gnu-toolchain"
+          tar -xJf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}/arm-gnu-toolchain" --strip-components=1
+          rm "${RUNNER_TEMP}/${archive}"
+          echo "${RUNNER_TEMP}/arm-gnu-toolchain/bin" >> "${GITHUB_PATH}"
+
+      # The SDK fetches and builds picotool, which makes the UF2 file, because it isn't installed.
+      - name: Configure
+        env:
+          BOARD: ${{ matrix.board }}
+        run: |
+          arm-none-eabi-g++ --version
+          cmake -S demo/pico_device -B build-pico -G Ninja \
+                -D "PICO_SDK_PATH=${GITHUB_WORKSPACE}/pico-sdk" \
+                -D "PICO_BOARD=${BOARD}"                         \
+                -D MIDI2_WERROR=Yes
+
+      - name: Build
+        run: cmake --build build-pico
+
+      - name: Size
+        env:
+          BOARD: ${{ matrix.board }}
+        run: |
+          test -f build-pico/demo_pico_device.uf2
+          read -r text data bss _ < <(arm-none-eabi-size build-pico/demo_pico_device.elf | tail -n 1)
+          {
+            echo "## Pico demo (${BOARD})"
+            echo
+            echo "| Flash (bytes) | Static RAM (bytes) |"
+            echo "|---:|---:|"
+            echo "| $((text + data)) | $((data + bss)) |"
+          } >> "${GITHUB_STEP_SUMMARY}"
