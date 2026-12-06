@@ -972,12 +972,13 @@ int main(int argc, char const* argv[]) {
       std::cerr << std::format("Usage: {} [-debug] [-peer-sysex-size n] [endpoint-name]\n", args[0]);
       return EXIT_FAILURE;
     };
-    for (auto index = std::size_t{1}; index < args.size(); ++index) {
+    for (auto index = std::size_t{1}, last = args.size(); index < last; ++index) {
       auto const arg = std::string_view{args[index]};
       if (arg == "-debug"sv) {
         debug = true;
       } else if (arg == "-peer-sysex-size"sv) {
-        if (++index == args.size()) {
+        ++index;
+        if (index == args.size()) {
           return usage();
         }
         peer_sysex_size = parse_sysex_size(args[index]);
