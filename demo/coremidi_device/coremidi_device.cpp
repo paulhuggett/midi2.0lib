@@ -53,8 +53,7 @@
 #include <midi2/ump/ump_types.hpp>
 
 // peejay JSON parser
-#include <peejay/dom.hpp>
-#include <peejay/json.hpp>
+#include <peejay/rules/non_terminal_rule.hpp>
 
 // Standard library
 #include <algorithm>
@@ -170,6 +169,24 @@ std::span<std::byte const> sysex7_data(Sysex7 const& message, std::array<std::by
   return std::span{out}.first(std::min(std::size_t{message.number_of_bytes()}, out.size()));
 }
 
+/// The parts of a Property Exchange request header that the device uses.
+struct request_header {
+  /// The value of the "resource" member.
+  std::u8string resource;
+};
+
+/// Parses a Property Exchange request header such as {"resource":"DeviceInfo"}. The "resource" member is required. The
+/// header may have other members, such as "resId" or "offset": they are skipped.
+class request_header_rule final : public peejay::rules::lenient_object_rule<peejay::default_policies, 1> {
+public:
+  using value_type = request_header;
+
+  /// \param header  The object which receives the header's members.
+  explicit request_header_rule(request_header* const header)
+      : lenient_object_rule{{u8"resource"sv, &header->resource}} {}
+  [[nodiscard]] char const* name() const noexcept override { return "request header"; }
+};
+
 /// Finds the value of the "resource" member of a Property Exchange request header such as {"resource":"DeviceInfo"}.
 /// The header may have other members, such as "resId" or "offset": they are ignored.
 ///
@@ -177,18 +194,14 @@ std::span<std::byte const> sysex7_data(Sysex7 const& message, std::array<std::by
 /// \returns  The value of the "resource" member, or a description of the error if the header is not valid JSON or is
 ///   not an object with a string "resource" member.
 std::expected<std::u8string, std::string> resource_name(std::span<char const> const header) {
-  peejay::parser<peejay::dom::dom<>> parser;
-  auto const root =
-      parser.input(header | std::views::transform([](char const c) { return static_cast<char8_t>(c); })).eof();
+  request_header result;
+  peejay::rules::context<peejay::default_policies, request_header_rule> context{&result};
+  auto parser = context.make_parser();
+  parser.input(header | std::views::transform([](char const c) { return static_cast<char8_t>(c); })).eof();
   if (auto const err = parser.last_error()) {
     return std::unexpected{err.message()};
   }
-  if (root) {
-    if (auto const resource = root->get_object_element<std::u8string>(u8"resource")) {
-      return resource->get();
-    }
-  }
-  return std::unexpected{"the header is not an object with a string \"resource\" member"};
+  return std::move(result.resource);
 }
 
 /// Formats UMP words as hexadecimal.
