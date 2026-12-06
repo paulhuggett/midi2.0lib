@@ -60,8 +60,8 @@ The sub-libraries
      - Mcoded7 encoding and decoding, and the transcoders between Unicode and the
        7-bit text of MIDI-CI Property Exchange.
 
-``midi2/midi2.hpp`` includes all of these except the MIDI-CI dispatcher.
-:doc:`reference/library` lists every header.
+``midi2/midi2.hpp`` includes all of these except the MIDI-CI dispatcher and
+``midi2/mcoded7.hpp``. :doc:`reference/library` lists every header.
 
 The sub-libraries are layered. The UMP message types are the foundation of almost
 everything else: the UMP dispatcher decodes words into these types, and the translators

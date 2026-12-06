@@ -470,15 +470,19 @@ Discovery, Stream Configuration Request, and Function Block Discovery). The devi
 MIDI-CI on group 1 (group 0 in the code): SysEx7 packets on that group are passed to a ci_dispatcher, and the replies
 are built with ci::create_message() and sent as SysEx7. The device answers Discovery, Inquiry: Endpoint, Profile
 Inquiry, Property Exchange Capabilities, and Property Exchange Get for the `ResourceList` and `DeviceInfo` resources.
-A Get request's header is parsed into a DOM by [peejay](https://github.com/paulhuggett/peejay), and the `resource`
-member is read from it; the header's other members are ignored. A header which is not valid JSON gets a reply with
-status 400.
+A Get request's header is parsed by [peejay](https://github.com/paulhuggett/peejay), which reads its `resource` member
+and skips any others. A header which is not a JSON object with a string `resource` member gets a reply with status
+400, and a request for any other resource gets a reply with status 404.
+The device remembers the Receivable Maximum SysEx Message Size that each other device reports in its Discovery or Reply
+to Discovery message. A Property Exchange reply that would be larger than that is sent in chunks; only the first chunk
+carries the reply header.
 It also handles Invalidate MUID: when its own MUID is invalidated, or another device's Discovery uses the same MUID, it
 picks a new MUID and broadcasts a Discovery message so that other devices can connect to it again. It invalidates its
 MUID when it quits. Channel voice note messages are logged.
 
 Run the program, then start (or refresh) the Workbench. An optional argument changes the endpoint name. Press Ctrl-C to
-quit. Usage: `demo_coremidi_device [-debug] [endpoint-name]`. Each message the device handles is logged, for example:
+quit. Usage: `demo_coremidi_device [-debug] [-peer-sysex-size n] [endpoint-name]`. Each message the device handles is
+logged, for example:
 
 ```
 "midi2lib Demo Device" is ready (MUID 0x49BD0D0). Press Ctrl-C to quit.
@@ -501,6 +505,9 @@ MIDI-CI Inquiry: Endpoint: status=0x00
 -> UMP: 30167E7F 0D73023B
 ...
 ```
+
+Pass `-peer-sysex-size n` to ignore the sizes that other devices report and assume that each of them can receive System
+Exclusive messages of at most `n` bytes (at least 128). Use it to see chunked Property Exchange replies.
 
 \example pico_device.cpp
 

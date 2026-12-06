@@ -80,7 +80,9 @@ before ``FetchContent_MakeAvailable()`` or ``add_subdirectory()``.
    * - ``MIDI2_DEMO``
      - ``No``
      - Builds the demo programs in the ``demo`` directory, and adds a ``ctest`` test
-       for most of them. The demos download the
+       for most of them. ``coremidi_device`` is built only on macOS, and
+       ``pico_device`` is not built: it is a Raspberry Pi Pico SDK project of its own.
+       The demos download the
        `peejay <https://github.com/paulhuggett/peejay>`_ JSON parser and
        `zlib <https://zlib.net>`_.
    * - ``MIDI2_FUZZTEST``
@@ -131,6 +133,6 @@ leave out their source files. Each file is named after its header.
 Which header to include
 -----------------------
 
-``midi2/midi2.hpp`` includes everything except the MIDI-CI dispatcher. To keep build
-times down, include only what you use. :ref:`reference/library:headers` lists every
-header and what it provides.
+``midi2/midi2.hpp`` includes everything except the MIDI-CI dispatcher and
+``midi2/mcoded7.hpp``. To keep build times down, include only what you use.
+:ref:`reference/library:headers` lists every header and what it provides.
