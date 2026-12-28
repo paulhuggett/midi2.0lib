@@ -32,7 +32,7 @@ include(FetchContent)
 FetchContent_Declare(
   icubaby
   GIT_REPOSITORY https://github.com/paulhuggett/icubaby.git
-  GIT_TAG v1.5
+  GIT_TAG v1.6
 )
 set(ICUBABY_UNIT_TESTS No CACHE BOOL "Disable icubaby unit tests")
 FetchContent_MakeAvailable(icubaby)

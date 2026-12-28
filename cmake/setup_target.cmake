@@ -40,7 +40,7 @@ function(flag_if_available flag result)
   else()
     unset(${result})
   endif()
-  return(PROPAGATE ${result})
+  set(${result} "${${result}}" PARENT_SCOPE)
 endfunction()
 
 
