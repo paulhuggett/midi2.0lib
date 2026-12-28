@@ -95,7 +95,7 @@ function (midi2_setup_target target)
     -Wtrampolines
     -pedantic
   )
-  if (CMAKE_CXX_COMPILER_ID MATCHES "GCC")
+  if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     check_cxx_compiler_flag (-Wbidi-chars=any MIDI2_GCC_W_BIDI_CHARS)
     list (APPEND gcc_warning_options $<$<BOOL:${MIDI2_GCC_W_BIDI_CHARS}>:-Wbidi-chars=any>)
   endif()
