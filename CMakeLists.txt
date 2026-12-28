@@ -8,7 +8,7 @@
 #
 #===------------------------------------------------------------------------------------===//
 
-cmake_minimum_required(VERSION 3.12)
+cmake_minimum_required(VERSION 3.22)
 project(midi2 VERSION 1.0 LANGUAGES CXX)
 
 if(POLICY CMP0140)
@@ -155,8 +155,7 @@ if(MIDI2_DEMO)
     GIT_SHALLOW Yes
   )
   # The compressed Property Exchange demo uses zlib to inflate property data. It needs only the static library: not
-  # zlib's shared library, tests, or installation. It is a SYSTEM dependency so that warnings from its headers and
-  # macros (such as the old-style cast in inflateInit()) are not reported in our code.
+  # zlib's shared library, tests, or installation.
   set(ZLIB_BUILD_TESTING No)
   set(ZLIB_BUILD_SHARED No)
   set(ZLIB_INSTALL No)
@@ -165,9 +164,12 @@ if(MIDI2_DEMO)
     GIT_REPOSITORY https://github.com/madler/zlib.git
     GIT_TAG v1.4
     GIT_SHALLOW Yes
-    SYSTEM
   )
   FetchContent_MakeAvailable(peejay zlib)
+  # Treat zlib's headers as system headers so that warnings from them and their macros (such as the old-style cast in
+  # inflateInit()) are not reported in our code. (FetchContent_Declare()'s SYSTEM option needs CMake 3.25.)
+  get_target_property(midi2_zlib_include_dirs zlibstatic INTERFACE_INCLUDE_DIRECTORIES)
+  set_target_properties(zlibstatic PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${midi2_zlib_include_dirs}")
 
   add_subdirectory(demo)
 endif(MIDI2_DEMO)

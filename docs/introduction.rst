@@ -187,7 +187,7 @@ Requirements
 
 * A C++23 compiler and standard library. Continuous integration tests Apple Clang
   (macOS 15), GCC 13, Clang 18, and MSVC (Visual Studio 2022).
-* `CMake <https://cmake.org>`_ 3.20 or later.
+* `CMake <https://cmake.org>`_ 3.22 or later (3.22.4 or later with Apple Clang).
 * `icubaby <https://github.com/paulhuggett/icubaby>`_, a small header-only Unicode
   library that the MIDI-CI text transcoders use. The CMake build fetches it
   automatically. See :doc:`howto/add-to-project`.

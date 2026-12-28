@@ -59,7 +59,7 @@ set(ICUBABY_UNIT_TESTS No CACHE BOOL "Disable icubaby unit tests")
 FetchContent_Declare(
   icubaby
   GIT_REPOSITORY https://github.com/paulhuggett/icubaby.git
-  GIT_TAG v1.5
+  GIT_TAG v1.6
 )
 set(PEEJAY_UNITTEST No)
 set(PEEJAY_SYSTEMTEST No)
@@ -67,7 +67,7 @@ set(PEEJAY_DOC_EXAMPLES No)
 FetchContent_Declare(
   peejay
   GIT_REPOSITORY https://github.com/paulhuggett/peejay.git
-  GIT_TAG v2.3.1
+  GIT_TAG v2.6
   GIT_SHALLOW Yes
 )
 # The tusb_ump TinyUSB class driver. It has no CMake build of its own: its source is compiled with the device's.

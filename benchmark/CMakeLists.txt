@@ -9,11 +9,18 @@
 #===------------------------------------------------------------------------------------===//
 
 include(FetchContent)
+# Prefer an installed copy of the library. FIND_PACKAGE_ARGS was added in CMake 3.24: older versions always fetch it.
+set(find_benchmark)
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.24)
+  set(find_benchmark FIND_PACKAGE_ARGS NAMES benchmark)
+endif()
+# We don't want the library's own tests. They need Google Test.
+set(BENCHMARK_ENABLE_TESTING No)
 FetchContent_Declare(
   benchmark
   GIT_REPOSITORY https://github.com/google/benchmark.git
   GIT_TAG        v1.9.4
-  FIND_PACKAGE_ARGS NAMES benchmark
+  ${find_benchmark}
 )
 FetchContent_MakeAvailable(benchmark)
 

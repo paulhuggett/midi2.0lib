@@ -119,7 +119,8 @@ function (midi2_setup_target target)
   )
   set (msvc_options /bigobj)
 
-  if (LINUX)
+  # (The LINUX variable needs CMake 3.25.)
+  if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # TODO: On AArch64 use -mbranch-protection=standard?
     list (APPEND clang_options -fstack-clash-protection)
     list (APPEND gcc_options   -fstack-clash-protection)
@@ -127,7 +128,7 @@ function (midi2_setup_target target)
     check_cxx_compiler_flag(-fcf-protection=full MIDI2_FCF_PROTECTION_FULL)
     list (APPEND clang_options $<$<BOOL:${MIDI2_FCF_PROTECTION_FULL}>:-fcf-protection=full>)
     list (APPEND gcc_options   $<$<BOOL:${MIDI2_FCF_PROTECTION_FULL}>:-fcf-protection=full>)
-  endif (LINUX)
+  endif ()
 
   if (MIDI2_WERROR)
     list (APPEND clang_options -Werror)
