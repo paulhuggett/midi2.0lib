@@ -11,7 +11,7 @@
 cmake_minimum_required(VERSION 3.12)
 project(midi2 VERSION 1.0 LANGUAGES CXX)
 
-if ((CMAKE_MAJOR_VERSION GREATER_EQUAL 3 AND CMAKE_MINOR_VERSION GREATER_EQUAL 25) OR CMAKE_MAJOR_VERSION GREATER_EQUAL 4)
+if(POLICY CMP0140)
   cmake_policy(SET CMP0140 NEW)
 endif()
 
@@ -38,7 +38,7 @@ FetchContent_Declare(
 FetchContent_Declare(
   icubaby
   GIT_REPOSITORY https://github.com/paulhuggett/icubaby.git
-  GIT_TAG v1.5
+  GIT_TAG v1.6
 )
 if(MIDI2_FUZZTEST)
   # If we're fuzz testing, stop icubaby from dragging in Google Test.
@@ -151,7 +151,7 @@ if(MIDI2_DEMO)
   FetchContent_Declare(
     peejay
     GIT_REPOSITORY https://github.com/paulhuggett/peejay.git
-    GIT_TAG v2.3.1
+    GIT_TAG v2.6
     GIT_SHALLOW Yes
   )
   # The compressed Property Exchange demo uses zlib to inflate property data. It needs only the static library: not
