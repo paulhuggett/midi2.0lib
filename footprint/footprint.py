@@ -11,7 +11,7 @@
 """
 Reports the code and data size of the footprint programs. See docs/reference/footprint.rst.
 
-Run by the footprint-report target in footprint/CMakeLists.txt. For each device it prints:
+Run by the midi2_footprint_report target in footprint/CMakeLists.txt. For each device it prints:
 
 - flash: .text, .rodata, .data (whose initial values are stored in flash), and the other sections that are loaded
   into flash, less the same for the baseline program.
@@ -174,8 +174,10 @@ def main():
     args = parser.parse_args()
 
     programs = [p.split("=", 1) for p in args.programs]
-    ci_files = {name: sorted((args.build_dir / "CMakeFiles").glob(f"{name}.dir/**/*.ci")) for name, _ in programs}
-    library_ci = sorted((args.build_dir / "CMakeFiles").glob("midi2_footprint_lib.dir/**/*.ci"))
+    # Each program's CMake target is its name with the prefix midi2_footprint_.
+    cmake_files = args.build_dir / "CMakeFiles"
+    ci_files = {name: sorted(cmake_files.glob(f"midi2_footprint_{name}.dir/**/*.ci")) for name, _ in programs}
+    library_ci = sorted(cmake_files.glob("midi2_footprint_lib.dir/**/*.ci"))
 
     sections = {name: read_sections(elf) for name, elf in programs}
     compiler = "; ".join(dict.fromkeys(c for s in sections.values() for c in compilers(s))) or "unknown compiler"

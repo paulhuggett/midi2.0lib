@@ -481,7 +481,7 @@ picks a new MUID and broadcasts a Discovery message so that other devices can co
 MUID when it quits. Channel voice note messages are logged.
 
 Run the program, then start (or refresh) the Workbench. An optional argument changes the endpoint name. Press Ctrl-C to
-quit. Usage: `demo_coremidi_device [-debug] [-peer-sysex-size n] [endpoint-name]`. Each message the device handles is
+quit. Usage: `midi2_demo_coremidi_device [-debug] [-peer-sysex-size n] [endpoint-name]`. Each message the device handles is
 logged, for example:
 
 ```
@@ -533,7 +533,7 @@ cmake -S demo/pico_device -B build-pico -G Ninja -DPICO_SDK_PATH=/path/to/pico-s
 cmake --build build-pico
 ```
 
-Copy `build-pico/demo_pico_device.uf2` to the board while it is in BOOTSEL mode, then connect the board to the computer
+Copy `build-pico/midi2_demo_pico_device.uf2` to the board while it is in BOOTSEL mode, then connect the board to the computer
 running the Workbench. Pass `-DPICO_BOARD=pico2` to build for a Pico 2. The `MIDI2_PICO_ENDPOINT_NAME`,
 `MIDI2_PICO_DEBUG`, and `MIDI2_PICO_PEER_SYSEX_SIZE` options correspond to coremidi_device's endpoint-name argument and
 its `-debug` and `-peer-sysex-size` options.

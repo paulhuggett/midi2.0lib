@@ -32,8 +32,8 @@ set(midi2_doc_examples
   tutorial_5_ci
 )
 foreach(example ${midi2_doc_examples})
-  add_executable(doc_${example} ${example}.cpp)
-  target_link_libraries(doc_${example} PRIVATE midi2)
-  setup_target(doc_${example})
-  add_test(NAME doc_${example} COMMAND doc_${example})
+  add_executable(midi2_doc_${example} ${example}.cpp)
+  target_link_libraries(midi2_doc_${example} PRIVATE midi2)
+  midi2_setup_target(midi2_doc_${example})
+  add_test(NAME midi2_doc_${example} COMMAND midi2_doc_${example})
 endforeach()

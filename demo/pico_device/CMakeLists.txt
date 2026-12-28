@@ -15,7 +15,7 @@
 #   cmake -S demo/pico_device -B build-pico -G Ninja -DPICO_SDK_PATH=/path/to/pico-sdk
 #   cmake --build build-pico
 #
-# Copy build-pico/demo_pico_device.uf2 to the board while it is in BOOTSEL mode. Set PICO_BOARD (for example,
+# Copy build-pico/midi2_demo_pico_device.uf2 to the board while it is in BOOTSEL mode. Set PICO_BOARD (for example,
 # -DPICO_BOARD=pico2) to build for a different board.
 
 cmake_minimum_required(VERSION 3.22)
@@ -92,15 +92,15 @@ add_library(midi2_pico STATIC
 target_include_directories(midi2_pico PUBLIC "${MIDI2_ROOT}/include")
 target_link_libraries(midi2_pico PUBLIC icubaby)
 
-add_executable(demo_pico_device
+add_executable(midi2_demo_pico_device
   pico_device.cpp
   usb_descriptors.cpp
   "${tusb_ump_SOURCE_DIR}/ump_device.cpp"
 )
 # TinyUSB finds tusb_config.h in this directory.
-target_include_directories(demo_pico_device PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(demo_pico_device SYSTEM PRIVATE "${tusb_ump_SOURCE_DIR}")
-target_compile_definitions(demo_pico_device PRIVATE
+target_include_directories(midi2_demo_pico_device PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(midi2_demo_pico_device SYSTEM PRIVATE "${tusb_ump_SOURCE_DIR}")
+target_compile_definitions(midi2_demo_pico_device PRIVATE
   "MIDI2_PICO_ENDPOINT_NAME=\"${MIDI2_PICO_ENDPOINT_NAME}\""
   "MIDI2_PICO_DEBUG=$<BOOL:${MIDI2_PICO_DEBUG}>"
   "MIDI2_PICO_PEER_SYSEX_SIZE=${MIDI2_PICO_PEER_SYSEX_SIZE}"
@@ -114,7 +114,7 @@ if(MIDI2_WERROR)
   list(APPEND warning_options -Werror)
 endif()
 set_source_files_properties(pico_device.cpp usb_descriptors.cpp PROPERTIES COMPILE_OPTIONS "${warning_options}")
-target_link_libraries(demo_pico_device PRIVATE
+target_link_libraries(midi2_demo_pico_device PRIVATE
   midi2_pico
   peejay::peejay
   pico_rand
@@ -123,6 +123,6 @@ target_link_libraries(demo_pico_device PRIVATE
   tinyusb_device
 )
 # The log is written to the board's UART. The USB port carries only MIDI.
-pico_enable_stdio_uart(demo_pico_device 1)
-pico_enable_stdio_usb(demo_pico_device 0)
-pico_add_extra_outputs(demo_pico_device)
+pico_enable_stdio_uart(midi2_demo_pico_device 1)
+pico_enable_stdio_usb(midi2_demo_pico_device 0)
+pico_add_extra_outputs(midi2_demo_pico_device)

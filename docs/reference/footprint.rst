@@ -182,7 +182,7 @@ root of the repository:
 .. code-block:: console
 
    $ cmake -S footprint -B build-footprint -G Ninja --toolchain arm-none-eabi.cmake
-   $ cmake --build build-footprint --target footprint-report
+   $ cmake --build build-footprint --target midi2_footprint_report
 
 The report begins with the commit, the compiler version, and the settings, followed by
 the table of results. These options change the settings:

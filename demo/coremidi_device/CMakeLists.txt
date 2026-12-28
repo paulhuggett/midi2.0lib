@@ -10,6 +10,6 @@
 
 # A MIDI 2.0 device that the MIDI 2.0 Workbench can connect to. It uses CoreMIDI so is built only on macOS. It runs
 # until interrupted, so it is not registered as a test.
-add_executable(demo_coremidi_device coremidi_device.cpp)
-target_link_libraries(demo_coremidi_device PRIVATE midi2 peejay::peejay "-framework CoreMIDI" "-framework CoreFoundation")
-setup_target(demo_coremidi_device)
+add_executable(midi2_demo_coremidi_device coremidi_device.cpp)
+target_link_libraries(midi2_demo_coremidi_device PRIVATE midi2 peejay::peejay "-framework CoreMIDI" "-framework CoreFoundation")
+midi2_setup_target(midi2_demo_coremidi_device)

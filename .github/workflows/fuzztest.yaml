@@ -59,4 +59,4 @@ jobs:
 
       - name: Fuzz
         run: |
-          "$BUILD_DIR/unittests/m2unittests" --fuzz_for 30s
+          "$BUILD_DIR/unittests/midi2_unittests" --fuzz_for 30s

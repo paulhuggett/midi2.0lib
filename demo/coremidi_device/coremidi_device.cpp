@@ -30,7 +30,7 @@
 //
 // Channel voice messages are logged. Run the program, then start (or refresh) the Workbench. Press Ctrl-C to quit.
 //
-// Usage: demo_coremidi_device [-debug] [-peer-sysex-size n] [endpoint-name]
+// Usage: midi2_demo_coremidi_device [-debug] [-peer-sysex-size n] [endpoint-name]
 //
 // With -debug, the program also logs each UMP message that it receives or sends as hexadecimal words, and the bytes of
 // each System Exclusive message.

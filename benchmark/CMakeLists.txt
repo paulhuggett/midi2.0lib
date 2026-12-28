@@ -17,9 +17,9 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(benchmark)
 
-add_executable(m2benchmark m2benchmark.cpp)
-setup_target(m2benchmark)
-target_link_libraries(m2benchmark PRIVATE midi2 benchmark::benchmark)
+add_executable(midi2_benchmark m2benchmark.cpp)
+midi2_setup_target(midi2_benchmark)
+target_link_libraries(midi2_benchmark PRIVATE midi2 benchmark::benchmark)
 
 set(clang_options
   -Wno-exit-time-destructors
@@ -28,7 +28,7 @@ set(clang_options
 )
 set(gcc_options)
 set(msvc_options -wd4702) # unreachable code.
-target_compile_options(m2benchmark PRIVATE
+target_compile_options(midi2_benchmark PRIVATE
   $<$<OR:$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:AppleClang>>:${clang_options}>
   $<$<CXX_COMPILER_ID:GNU>:${gcc_options}>
   $<$<CXX_COMPILER_ID:MSVC>:${msvc_options}>

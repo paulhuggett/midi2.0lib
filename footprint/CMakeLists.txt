@@ -12,7 +12,7 @@
 #
 # Arm (the measurement):
 #   cmake -S footprint -B build-footprint -G Ninja --toolchain arm-none-eabi.cmake
-#   cmake --build build-footprint --target footprint-report
+#   cmake --build build-footprint --target midi2_footprint_report
 #
 # Host (checks that each device handles its messages):
 #   cmake -S footprint -B build-footprint-host -G Ninja
@@ -75,13 +75,13 @@ target_compile_options(midi2_footprint_lib PUBLIC ${compile_options})
 set_target_properties(midi2_footprint_lib PROPERTIES CXX_EXTENSIONS No)
 
 foreach(program IN LISTS programs)
-  add_executable(${program} ${program}.cpp)
-  target_link_libraries(${program} PRIVATE midi2_footprint_lib)
-  target_link_options(${program} PRIVATE ${link_options})
-  set_target_properties(${program} PROPERTIES CXX_EXTENSIONS No)
+  add_executable(midi2_footprint_${program} ${program}.cpp)
+  target_link_libraries(midi2_footprint_${program} PRIVATE midi2_footprint_lib)
+  target_link_options(midi2_footprint_${program} PRIVATE ${link_options})
+  set_target_properties(midi2_footprint_${program} PROPERTIES CXX_EXTENSIONS No)
   if(CMAKE_CROSSCOMPILING)
-    set_target_properties(${program} PROPERTIES SUFFIX ".elf")
-    target_link_options(${program} PRIVATE "-Wl,-Map=$<TARGET_FILE_DIR:${program}>/${program}.map")
+    set_target_properties(midi2_footprint_${program} PROPERTIES SUFFIX ".elf")
+    target_link_options(midi2_footprint_${program} PRIVATE "-Wl,-Map=$<TARGET_FILE_DIR:midi2_footprint_${program}>/${program}.map")
   endif()
 endforeach()
 
@@ -89,16 +89,18 @@ if(CMAKE_CROSSCOMPILING)
   # Prints the table of results.
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   set(program_args)
+  set(program_targets)
   foreach(program IN LISTS programs)
-    list(APPEND program_args "${program}=$<TARGET_FILE:${program}>")
+    list(APPEND program_targets midi2_footprint_${program})
+    list(APPEND program_args "${program}=$<TARGET_FILE:midi2_footprint_${program}>")
   endforeach()
-  add_custom_target(footprint-report
+  add_custom_target(midi2_footprint_report
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/footprint.py"
             --build-dir "${CMAKE_BINARY_DIR}"
             --source-dir "${MIDI2_ROOT}"
             --settings "${MIDI2_FOOTPRINT_CPU} ${MIDI2_FOOTPRINT_OPT}$<$<BOOL:${MIDI2_FOOTPRINT_LTO}>: LTO>"
             ${program_args}
-    DEPENDS ${programs}
+    DEPENDS ${program_targets}
     VERBATIM
   )
 else()
@@ -106,17 +108,17 @@ else()
   enable_testing()
   foreach(program IN LISTS programs)
     if(NOT program STREQUAL "baseline")
-      add_test(NAME ${program} COMMAND ${program})
+      add_test(NAME midi2_footprint_${program} COMMAND midi2_footprint_${program})
     endif()
   endforeach()
-  set_tests_properties(ump_synth PROPERTIES PASS_REGULAR_EXPRESSION
+  set_tests_properties(midi2_footprint_ump_synth PROPERTIES PASS_REGULAR_EXPRESSION
     "^note_on 2 60 49152\ncc 2 7 2147483648\nbend 2 305419896 0\nnote_off 2 60 0\n$")
-  set_tests_properties(din_midi1_synth PROPERTIES PASS_REGULAR_EXPRESSION
+  set_tests_properties(midi2_footprint_din_midi1_synth PROPERTIES PASS_REGULAR_EXPRESSION
     "^note_on 2 60 127\nnote_on 2 60 0\ncc 2 7 100\nbend 2 8193 0\n$")
-  set_tests_properties(din_midi2_synth PROPERTIES PASS_REGULAR_EXPRESSION
+  set_tests_properties(midi2_footprint_din_midi2_synth PROPERTIES PASS_REGULAR_EXPRESSION
     "^note_on 2 60 65535\nnote_off 2 60 32768\ncc 2 7 3374617161\nbend 2 2147745824 0\n$")
   # Endpoint Info Notification, Function Block Info Notification, the Note On, then a MIDI-CI Reply to Discovery
   # (sub-ID 2 = 0x71) in SysEx7 packets.
-  set_tests_properties(discoverable_synth PROPERTIES PASS_REGULAR_EXPRESSION
+  set_tests_properties(midi2_footprint_discoverable_synth PROPERTIES PASS_REGULAR_EXPRESSION
     "^tx F0010101\ntx 81000200\ntx 00000000\ntx 00000000\ntx F0118003\ntx 00010200\ntx 00000000\ntx 00000000\nnote_on 2 60 49152\ntx 30167E7F\ntx 0D71[0-9A-F]+\n(tx [0-9A-F]+\n)*tx 303[0-9A-F]+\ntx [0-9A-F]+\n$")
 endif()

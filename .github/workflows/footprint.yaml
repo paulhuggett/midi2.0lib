@@ -82,7 +82,7 @@ jobs:
       # Ninja's --quiet leaves only the report's own output, a Markdown table.
       - name: Footprint Report
         run: |
-          cmake --build build-footprint --target footprint-report -- --quiet | tee footprint.md
+          cmake --build build-footprint --target midi2_footprint_report -- --quiet | tee footprint.md
           {
             echo "## midi2 footprint"
             echo
@@ -109,7 +109,10 @@ jobs:
           fi
           cmake -S base/footprint -B build-footprint-base -G Ninja --toolchain arm-none-eabi.cmake
           cmake --build build-footprint-base
-          cmake --build build-footprint-base --target footprint-report -- --quiet | tee footprint-base.md
+          # The report's target was named footprint-report before the midi2_ prefix was added.
+          target=midi2_footprint_report
+          grep -q "${target}" base/footprint/CMakeLists.txt || target=footprint-report
+          cmake --build build-footprint-base --target "${target}" -- --quiet | tee footprint-base.md
 
       - name: Compare with base branch
         if: github.event_name == 'pull_request' && steps.base.outcome == 'success'

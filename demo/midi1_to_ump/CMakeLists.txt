@@ -8,7 +8,7 @@
 #
 #===------------------------------------------------------------------------------------===//
 
-add_executable(demo_midi1_to_ump midi1_to_ump.cpp)
-target_link_libraries(demo_midi1_to_ump PRIVATE midi2)
-setup_target(demo_midi1_to_ump)
-add_test(NAME demo-midi1-to-ump COMMAND demo_midi1_to_ump)
+add_executable(midi2_demo_midi1_to_ump midi1_to_ump.cpp)
+target_link_libraries(midi2_demo_midi1_to_ump PRIVATE midi2)
+midi2_setup_target(midi2_demo_midi1_to_ump)
+add_test(NAME midi2_demo_midi1_to_ump COMMAND midi2_demo_midi1_to_ump)

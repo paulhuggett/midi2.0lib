@@ -28,7 +28,7 @@ option(MIDI2_TEXT_COMMON_STRING "Enable std::string in the UMP text_common messa
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 include(FetchContent)
-include(setup_target)
+include(midi2_setup_target)
 
 FetchContent_Declare(
   googletest
@@ -47,51 +47,51 @@ if(MIDI2_FUZZTEST)
 endif()
 FetchContent_MakeAvailable(icubaby)
 
-set(INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include")
-set(adt_headers
-  "${INCLUDE_DIR}/midi2/adt/bitfield.hpp"
-  "${INCLUDE_DIR}/midi2/adt/fifo.hpp"
-  "${INCLUDE_DIR}/midi2/adt/plru_cache.hpp"
-  "${INCLUDE_DIR}/midi2/adt/uinteger.hpp"
+set(midi2_include_dir "${CMAKE_CURRENT_SOURCE_DIR}/include")
+set(midi2_adt_headers
+  "${midi2_include_dir}/midi2/adt/bitfield.hpp"
+  "${midi2_include_dir}/midi2/adt/fifo.hpp"
+  "${midi2_include_dir}/midi2/adt/plru_cache.hpp"
+  "${midi2_include_dir}/midi2/adt/uinteger.hpp"
 )
-set(bytestream_headers
-  "${INCLUDE_DIR}/midi2/bytestream/bytestream_to_ump.hpp"
-  "${INCLUDE_DIR}/midi2/bytestream/bytestream_types.hpp"
-  "${INCLUDE_DIR}/midi2/bytestream/ump_to_bytestream.hpp"
-  "${INCLUDE_DIR}/midi2/bytestream/usbm1_to_bytestream.hpp"
+set(midi2_bytestream_headers
+  "${midi2_include_dir}/midi2/bytestream/bytestream_to_ump.hpp"
+  "${midi2_include_dir}/midi2/bytestream/bytestream_types.hpp"
+  "${midi2_include_dir}/midi2/bytestream/ump_to_bytestream.hpp"
+  "${midi2_include_dir}/midi2/bytestream/usbm1_to_bytestream.hpp"
 )
-set(ci_headers
-  "${INCLUDE_DIR}/midi2/ci/ci7text.hpp"
-  "${INCLUDE_DIR}/midi2/ci/ci_create_message.hpp"
-  "${INCLUDE_DIR}/midi2/ci/ci_dispatcher.hpp"
-  "${INCLUDE_DIR}/midi2/ci/ci_dispatcher_backend.hpp"
-  "${INCLUDE_DIR}/midi2/ci/ci_types.hpp"
+set(midi2_ci_headers
+  "${midi2_include_dir}/midi2/ci/ci7text.hpp"
+  "${midi2_include_dir}/midi2/ci/ci_create_message.hpp"
+  "${midi2_include_dir}/midi2/ci/ci_dispatcher.hpp"
+  "${midi2_include_dir}/midi2/ci/ci_dispatcher_backend.hpp"
+  "${midi2_include_dir}/midi2/ci/ci_types.hpp"
 )
-set(ump_headers
-  "${INCLUDE_DIR}/midi2/ump/ump_as_array.hpp"
-  "${INCLUDE_DIR}/midi2/ump/ump_dispatcher.hpp"
-  "${INCLUDE_DIR}/midi2/ump/ump_dispatcher_backend.hpp"
-  "${INCLUDE_DIR}/midi2/ump/ump_sysex_writer.hpp"
-  "${INCLUDE_DIR}/midi2/ump/ump_to_midi1.hpp"
-  "${INCLUDE_DIR}/midi2/ump/ump_to_midi2.hpp"
-  "${INCLUDE_DIR}/midi2/ump/ump_types.hpp"
-  "${INCLUDE_DIR}/midi2/ump/ump_utils.hpp"
+set(midi2_ump_headers
+  "${midi2_include_dir}/midi2/ump/ump_as_array.hpp"
+  "${midi2_include_dir}/midi2/ump/ump_dispatcher.hpp"
+  "${midi2_include_dir}/midi2/ump/ump_dispatcher_backend.hpp"
+  "${midi2_include_dir}/midi2/ump/ump_sysex_writer.hpp"
+  "${midi2_include_dir}/midi2/ump/ump_to_midi1.hpp"
+  "${midi2_include_dir}/midi2/ump/ump_to_midi2.hpp"
+  "${midi2_include_dir}/midi2/ump/ump_types.hpp"
+  "${midi2_include_dir}/midi2/ump/ump_utils.hpp"
 )
 set(MIDI2_HEADERS
-  ${adt_headers}
-  ${bytestream_headers}
-  ${ci_headers}
-  ${ump_headers}
-  "${INCLUDE_DIR}/midi2/dispatcher.hpp"
-  "${INCLUDE_DIR}/midi2/mcoded7.hpp"
-  "${INCLUDE_DIR}/midi2/midi2.hpp"
-  "${INCLUDE_DIR}/midi2/translator.hpp"
-  "${INCLUDE_DIR}/midi2/utils.hpp"
+  ${midi2_adt_headers}
+  ${midi2_bytestream_headers}
+  ${midi2_ci_headers}
+  ${midi2_ump_headers}
+  "${midi2_include_dir}/midi2/dispatcher.hpp"
+  "${midi2_include_dir}/midi2/mcoded7.hpp"
+  "${midi2_include_dir}/midi2/midi2.hpp"
+  "${midi2_include_dir}/midi2/translator.hpp"
+  "${midi2_include_dir}/midi2/utils.hpp"
 )
-source_group(adt FILES ${adt_headers})
-source_group(bytestream FILES ${bytestream_headers})
-source_group(ci FILES ${ci_headers})
-source_group(ump FILES ${ump_headers})
+source_group(adt FILES ${midi2_adt_headers})
+source_group(bytestream FILES ${midi2_bytestream_headers})
+source_group(ci FILES ${midi2_ci_headers})
+source_group(ump FILES ${midi2_ump_headers})
 
 add_library(midi2 ${MIDI2_HEADERS}
   src/bytestream_to_ump.cpp
@@ -99,14 +99,14 @@ add_library(midi2 ${MIDI2_HEADERS}
   src/ump_to_midi2.cpp
 )
 target_link_libraries(midi2 PUBLIC icubaby)
-setup_target(midi2)
+midi2_setup_target(midi2)
 # MIDI2_TEXT_COMMON_STRING adds a member function to a class in a header, so the definition is needed by everything
 # that uses midi2.
 if(MIDI2_TEXT_COMMON_STRING)
   target_compile_definitions(midi2 PUBLIC MIDI2_TEXT_COMMON_STRING=1)
 endif()
 target_include_directories(midi2 PUBLIC
-  $<BUILD_INTERFACE:${INCLUDE_DIR}>
+  $<BUILD_INTERFACE:${midi2_include_dir}>
   $<INSTALL_INTERFACE:include>
 )
 
@@ -116,7 +116,7 @@ set(MIDI2_CONFIG_DESTINATION "share/${PROJECT_NAME}")
 install(TARGETS midi2 EXPORT midi2-targets)
 install(EXPORT midi2-targets NAMESPACE midi2:: DESTINATION "${MIDI2_CONFIG_DESTINATION}")
 # The trailing slash installs the contents of the include directory rather than the directory itself.
-install(DIRECTORY "${INCLUDE_DIR}/" DESTINATION include)
+install(DIRECTORY "${midi2_include_dir}/" DESTINATION include)
 # The package configuration file finds icubaby before it imports the midi2 targets.
 configure_package_config_file(
   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/midi2-config.cmake.in"
@@ -174,12 +174,12 @@ endif(MIDI2_DEMO)
 
 if(MIDI2_FUZZTEST)
   set(FUZZTEST_FUZZING_MODE On)
-  set(FUZZTEST_REPO_BRANCH "1635d42" CACHE STRING "FuzzTest repository branch.")
-  message(STATUS "Getting fuzztest dependency at branch ${FUZZTEST_REPO_BRANCH}")
+  set(MIDI2_FUZZTEST_REPO_BRANCH "1635d42" CACHE STRING "FuzzTest repository branch.")
+  message(STATUS "Getting fuzztest dependency at branch ${MIDI2_FUZZTEST_REPO_BRANCH}")
   FetchContent_Declare(
     fuzztest
     GIT_REPOSITORY https://github.com/google/fuzztest.git
-    GIT_TAG ${FUZZTEST_REPO_BRANCH}
+    GIT_TAG ${MIDI2_FUZZTEST_REPO_BRANCH}
   )
   FetchContent_MakeAvailable(fuzztest)
 

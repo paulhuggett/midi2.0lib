@@ -8,7 +8,7 @@
 #
 #===------------------------------------------------------------------------------------===//
 
-add_executable (m2unittests
+add_executable (midi2_unittests
   test_bitfield.cpp
   test_bytestream_to_ump.cpp
   test_ci7.cpp
@@ -31,12 +31,12 @@ add_executable (m2unittests
   test_usbm1_to_bytestream.cpp
   test_utils.cpp
 )
-target_compile_definitions(m2unittests PRIVATE
+target_compile_definitions(midi2_unittests PRIVATE
   MIDI2_FUZZTEST=$<BOOL:${MIDI2_FUZZTEST}>
   MIDI2_TEST_EXPECT_TEXT_COMMON_STRING=$<BOOL:${MIDI2_TEXT_COMMON_STRING}>
 )
-target_link_libraries(m2unittests PRIVATE midi2)
-setup_target(m2unittests PEDANTIC $<NOT:$<BOOL:${MIDI2_FUZZTEST}>>)
+target_link_libraries(midi2_unittests PRIVATE midi2)
+midi2_setup_target(midi2_unittests PEDANTIC $<NOT:$<BOOL:${MIDI2_FUZZTEST}>>)
 
 set(clang_options )
 if (CMAKE_CXX_COMPILER_ID MATCHES "Clang$")
@@ -48,14 +48,14 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "Clang$")
     -Wno-used-but-marked-unused
   )
   foreach(flag IN LISTS extra_flags)
-    flag_if_available(${flag} new_flag)
+    midi2_flag_if_available(${flag} new_flag)
     list(APPEND clang_options ${new_flag})
   endforeach()
 endif()
 set(gcc_options)
 set(msvc_options -wd4702) # unreachable code.
 target_compile_options(
-  m2unittests
+  midi2_unittests
   PRIVATE
     $<$<OR:$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:AppleClang>>:${clang_options}>
     $<$<CXX_COMPILER_ID:GNU>:${gcc_options}>
@@ -63,11 +63,11 @@ target_compile_options(
 )
 
 if (MIDI2_FUZZTEST)
-  target_link_libraries(m2unittests PRIVATE gtest gmock)
-  link_fuzztest(m2unittests)
+  target_link_libraries(midi2_unittests PRIVATE gtest gmock)
+  link_fuzztest(midi2_unittests)
 else ()
-  target_link_libraries(m2unittests PRIVATE gmock_main)
+  target_link_libraries(midi2_unittests PRIVATE gmock_main)
 endif (MIDI2_FUZZTEST)
 
 include(GoogleTest)
-gtest_discover_tests(m2unittests DISCOVERY_MODE PRE_TEST)
+gtest_discover_tests(midi2_unittests DISCOVERY_MODE PRE_TEST)

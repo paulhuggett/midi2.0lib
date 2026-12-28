@@ -104,8 +104,8 @@ jobs:
         env:
           BOARD: ${{ matrix.board }}
         run: |
-          test -f build-pico/demo_pico_device.uf2
-          read -r text data bss _ < <(arm-none-eabi-size build-pico/demo_pico_device.elf | tail -n 1)
+          test -f build-pico/midi2_demo_pico_device.uf2
+          read -r text data bss _ < <(arm-none-eabi-size build-pico/midi2_demo_pico_device.elf | tail -n 1)
           {
             echo "## Pico demo (${BOARD})"
             echo

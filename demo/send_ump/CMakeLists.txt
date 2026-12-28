@@ -8,7 +8,7 @@
 #
 #===------------------------------------------------------------------------------------===//
 
-add_executable(demo_send_ump send_ump.cpp)
-target_link_libraries(demo_send_ump PRIVATE midi2)
-setup_target(demo_send_ump)
-add_test(NAME demo_send_ump COMMAND demo_send_ump)
+add_executable(midi2_demo_send_ump send_ump.cpp)
+target_link_libraries(midi2_demo_send_ump PRIVATE midi2)
+midi2_setup_target(midi2_demo_send_ump)
+add_test(NAME midi2_demo_send_ump COMMAND midi2_demo_send_ump)

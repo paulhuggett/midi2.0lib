@@ -32,7 +32,7 @@ include (CheckLinkerFlag)
 # If the compiler accepts the command-line flag given by the
 # 'flag' parameter, 'result' is set to flag otherwise to an
 # empty string.
-function(flag_if_available flag result)
+function(midi2_flag_if_available flag result)
   string(MAKE_C_IDENTIFIER "MIDI2_HAS_${flag}" flag_var)
   check_cxx_compiler_flag(${flag} ${flag_var})
   if (${flag_var})
@@ -44,7 +44,7 @@ function(flag_if_available flag result)
 endfunction()
 
 
-function (setup_target target)
+function (midi2_setup_target target)
   cmake_parse_arguments (
     arg # prefix
     "" # options
@@ -84,7 +84,7 @@ function (setup_target target)
       -Wno-switch-enum
     )
     foreach(flag IN LISTS extra_flags)
-      flag_if_available(${flag} new_flag)
+      midi2_flag_if_available(${flag} new_flag)
       list(APPEND clang_warning_options ${new_flag})
     endforeach()
   endif ()
@@ -96,8 +96,8 @@ function (setup_target target)
     -pedantic
   )
   if (CMAKE_CXX_COMPILER_ID MATCHES "GCC")
-    check_cxx_compiler_flag (-Wbidi-chars=any GCC_W_BIDI_CHARS)
-    list (APPEND gcc_warning_options $<$<BOOL:${GCC_W_BIDI_CHARS}>:-Wbidi-chars=any>)
+    check_cxx_compiler_flag (-Wbidi-chars=any MIDI2_GCC_W_BIDI_CHARS)
+    list (APPEND gcc_warning_options $<$<BOOL:${MIDI2_GCC_W_BIDI_CHARS}>:-Wbidi-chars=any>)
   endif()
 
   set (msvc_warning_options
@@ -124,9 +124,9 @@ function (setup_target target)
     list (APPEND clang_options -fstack-clash-protection)
     list (APPEND gcc_options   -fstack-clash-protection)
 
-    check_cxx_compiler_flag(-fcf-protection=full FCF_PROTECTION_FULL)
-    list (APPEND clang_options $<$<BOOL:${FCF_PROTECTION_FULL}>:-fcf-protection=full>)
-    list (APPEND gcc_options   $<$<BOOL:${FCF_PROTECTION_FULL}>:-fcf-protection=full>)
+    check_cxx_compiler_flag(-fcf-protection=full MIDI2_FCF_PROTECTION_FULL)
+    list (APPEND clang_options $<$<BOOL:${MIDI2_FCF_PROTECTION_FULL}>:-fcf-protection=full>)
+    list (APPEND gcc_options   $<$<BOOL:${MIDI2_FCF_PROTECTION_FULL}>:-fcf-protection=full>)
   endif (LINUX)
 
   if (MIDI2_WERROR)
@@ -180,30 +180,30 @@ function (setup_target target)
   )
 
   # If the link step supports -Wl,-Map generate a map file from the link.
-  check_linker_flag (CXX "-Wl,-Map=map.txt" map_supported)
-  if (map_supported)
+  check_linker_flag (CXX "-Wl,-Map=map.txt" midi2_map_supported)
+  if (midi2_map_supported)
     target_link_options (${target} PRIVATE "-Wl,-Map=$<TARGET_FILE_DIR:${target}>/map.txt")
   endif ()
 
   # Restrict dlopen(3) calls to shared objects. Supported since binutils 2.10.
-  check_linker_flag (CXX "-Wl,-z,nodlopen" nodlopen_supported)
-  if (nodlopen_supported)
+  check_linker_flag (CXX "-Wl,-z,nodlopen" midi2_nodlopen_supported)
+  if (midi2_nodlopen_supported)
     target_link_options (${target} PRIVATE "-Wl,-z,nodlopen")
   endif ()
   # Enable data execution prevention by marking stack memory as non-executable. Supported since binutils 2.14.
-  check_linker_flag (CXX "-Wl,-z,noexecstack" noexecstack_supported)
-  if (noexecstack_supported)
+  check_linker_flag (CXX "-Wl,-z,noexecstack" midi2_noexecstack_supported)
+  if (midi2_noexecstack_supported)
       target_link_options (${target} PRIVATE "-Wl,-z,noexecstack")
   endif()
   # Mark relocation table entries resolved at load- time as read-only. Supported since binutils 2.15.
-  check_linker_flag (CXX "-Wl,-z,relro" relro_supported)
-  if (relro_supported)
+  check_linker_flag (CXX "-Wl,-z,relro" midi2_relro_supported)
+  if (midi2_relro_supported)
       target_link_options (${target} PRIVATE "-Wl,-z,relro")
   endif ()
   # Mark relocation table entries resolved at load- time as read-only. Disable lazy binding. Supported since binutils 2.15.
-  check_linker_flag (CXX "-Wl,-z,now" now_supported)
-  if (now_supported)
+  check_linker_flag (CXX "-Wl,-z,now" midi2_now_supported)
+  if (midi2_now_supported)
       target_link_options (${target} PRIVATE "-Wl,-z,now")
   endif()
-endfunction (setup_target)
+endfunction (midi2_setup_target)
 
