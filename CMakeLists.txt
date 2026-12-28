@@ -9,7 +9,7 @@
 #===------------------------------------------------------------------------------------===//
 
 cmake_minimum_required(VERSION 3.22)
-project(midi2 VERSION 1.0 LANGUAGES CXX)
+project(midi2 VERSION 1.1 LANGUAGES CXX)
 
 if(POLICY CMP0140)
   cmake_policy(SET CMP0140 NEW)
