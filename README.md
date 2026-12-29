@@ -105,11 +105,10 @@ std::error_code send_note_on(std::uint8_t channel, std::uint8_t note, std::uint1
 #include <midi2/midi2.hpp>
 
 int main() {
-  // In this scenario, we need to pass a “context” to the dispatcher,
-  // which will be forwarded to the callbacks as they are invoked.
-  // The context facilitates efficient state sharing among message
-  // handlers, but this is not necessary for our simple example.
-  // Therefore, a struct with no members will suffice.
+  // We pass a “context” to the dispatcher, which will be forwarded to the callbacks
+  // as they are invoked. The context facilitates efficient state sharing among
+  // message handlers, but this is not necessary for our simple example.
+  // Here, a struct with no members will suffice.
   struct context {};
 
   // Create the dispatcher with a default-initialized context.
